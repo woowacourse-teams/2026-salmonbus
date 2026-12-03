@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { REQUEST_DISPOSED } from "@/shared/api/cancellation";
 import { fetchStationTile, type StationTileResult } from "@/shared/api/stationMap.api";
 import type { HomeStop } from "./homeMapData";
 
@@ -28,7 +29,7 @@ export function useHomeStations(tileKey: string) {
       if (!result.ok) {
         if (result.failure.kind === "contract" && result.failure.error.code === "ENDPOINT_NOT_FOUND") {
           setCatalogUnavailable(true);
-          controller.abort();
+          controller.abort(REQUEST_DISPOSED);
           clearTimers();
         } else {
           failed.add(tile);
@@ -69,7 +70,7 @@ export function useHomeStations(tileKey: string) {
     resumePending();
 
     return () => {
-      controller.abort();
+      controller.abort(REQUEST_DISPOSED);
       clearTimers();
       document.removeEventListener("visibilitychange", resumePending);
       retryFailed.current = null;
