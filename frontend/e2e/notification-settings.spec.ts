@@ -142,7 +142,7 @@ test.describe("즐겨찾기 탭 카드의 알림 줄 (그룹 하나)", () => {
     await expect(hour).toHaveCSS("outline-style", "none");
   });
 
-  test("저장된 알림은 켜진 채로 보이고, 시각과 요일을 바꿔 저장하면 바꾼 값을 PUT으로 보내고 요약이 바뀐다", async ({
+  test("저장된 알림은 켜진 채로 보이고, 바꾼 시각과 요일의 저장이 실패하면 창에 안내와 고른 값이 남고, 다시 저장하면 요약이 바뀐다", async ({
     page,
     notifications,
   }) => {
@@ -162,16 +162,31 @@ test.describe("즐겨찾기 탭 카드의 알림 줄 (그룹 하나)", () => {
     await sheet.getByRole("button", { name: "금요일" }).click();
     await sheet.getByRole("button", { name: "토요일" }).click();
     await expect(sheet.getByRole("button", { name: "토요일" })).toHaveAttribute("aria-pressed", "true");
-    await sheet.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(sheet).toBeHidden();
-    await expect(page.getByRole("button", { name: "월 화 수 목 토 08:10", exact: true })).toBeVisible();
-    expect(notifications.requests.filter((request) => request.method !== "GET")).toEqual([
-      {
+
+    await test.step("저장이 실패하면 창에 안내와 고른 값이 남는다", async () => {
+      notifications.mutationError = { status: 503, code: "SERVICE_UNAVAILABLE" };
+      await sheet.getByRole("button", { name: "저장", exact: true }).click();
+      await expect(sheet.getByRole("alert")).toHaveText("요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      await expect(hour).toHaveValue("08");
+      await expect(minute).toHaveValue("10");
+      await expect(sheet.getByRole("button", { name: "토요일" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    await test.step("같은 값으로 다시 저장하면 바꾼 값을 PUT으로 보내고 요약이 바뀐다", async () => {
+      notifications.mutationError = null;
+      await sheet.getByRole("button", { name: "저장", exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page.getByRole("button", { name: "월 화 수 목 토 08:10", exact: true })).toBeVisible();
+      const savedRequest = {
         path: "/api/me/notification-settings",
         method: "PUT",
         body: { ...target, time: "08:10", weekdays: ["MON", "TUE", "WED", "THU", "SAT"] },
-      },
-    ]);
+      };
+      expect(notifications.requests.filter((request) => request.method !== "GET")).toEqual([
+        savedRequest,
+        savedRequest,
+      ]);
+    });
   });
 
   test("권한 창에서 고르지 않고 닫으면 스위치가 꺼진 채로 남고 알림 API를 부르지 않는다", async ({

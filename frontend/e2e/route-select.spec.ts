@@ -266,14 +266,6 @@ test("검색 화면으로 바로 들어와 노선을 고르면 판정 보드의 
   page,
 }) => {
   await page.goto("/search");
-
-  await test.step("검색 화면의 뒤로 가기는 홈으로 간다", async () => {
-    await routeSearchBackLink(page).click();
-    await expect(page).toHaveURL("/");
-    await expect(routeSearchEntry(page)).toBeVisible();
-    await page.goto("/search");
-  });
-
   await pickRoute(page);
 
   await test.step("헤더 뒤로 가기", async () => {
@@ -286,6 +278,13 @@ test("검색 화면으로 바로 들어와 노선을 고르면 판정 보드의 
     await page.goForward();
     await expect(page).toHaveURL(`/routes/${routeId}`);
     await page.goBack();
+    await expect(page).toHaveURL("/");
+    await expect(routeSearchEntry(page)).toBeVisible();
+  });
+
+  await test.step("검색 화면으로 바로 들어와 뒤로 가기를 누르면 홈으로 간다", async () => {
+    await page.goto("/search");
+    await routeSearchBackLink(page).click();
     await expect(page).toHaveURL("/");
     await expect(routeSearchEntry(page)).toBeVisible();
   });
