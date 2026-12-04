@@ -180,7 +180,7 @@ test("노선 줄을 누르는 동안 줄이 살짝 작아지고 배경이 깔린
 
   await pressRouteButton(page);
 
-  await expect.poll(async () => (await pressStyleOf(page)).scale).not.toBe(released.scale);
+  await expect.poll(async () => Number((await pressStyleOf(page)).scale)).toBeLessThan(Number(released.scale));
   await expect.poll(async () => (await pressStyleOf(page)).backgroundColor).not.toBe(released.backgroundColor);
 
   await test.step("동작 줄이기 설정이면 크기는 그대로고 배경만 깔린다", async () => {
