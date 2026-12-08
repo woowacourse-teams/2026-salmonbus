@@ -135,6 +135,28 @@ test("앱 안 Apple 회원은 바텀시트로 다시 인증해 탈퇴한다", as
   expect(paths).not.toContain("/api/auth/apple/start");
 });
 
+test("앱 안 Apple 탈퇴 뒤 세션 조회가 실패해도 비회원 화면을 보여준다", async ({ page, auth }) => {
+  auth.nativeApi = true;
+  auth.member = { ...testMember, provider: "APPLE" };
+  await openInApp(page, { status: "success", idToken: "apple.id.token", authorizationCode: "apple-code" });
+  await page.goto("/mypage");
+  await expect(page.getByText("Apple 계정으로 로그인 중")).toBeVisible();
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { code: "SERVICE_UNAVAILABLE", message: "SERVICE_UNAVAILABLE", requestId: "auth-e2e" },
+      headers: { "Cache-Control": "no-store" },
+    }),
+  );
+  await page.getByRole("button", { name: "회원탈퇴" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "회원탈퇴" }).click();
+  await expect(page.getByText("회원탈퇴가 완료됐어요")).toBeVisible();
+  await page.getByRole("link", { name: "마이페이지", exact: true }).click();
+  await expect(page).toHaveURL("/mypage");
+  await expect(page.getByRole("main").getByRole("link", { name: "로그인 / 회원가입", exact: true })).toBeVisible();
+  await expect(page.getByText("Apple 계정으로 로그인 중")).toHaveCount(0);
+});
+
 test("앱 안 Apple 탈퇴의 다시 인증을 취소하면 회원을 유지한다", async ({ page, auth }) => {
   auth.nativeApi = true;
   auth.member = { ...testMember, provider: "APPLE" };
