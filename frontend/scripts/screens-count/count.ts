@@ -1,5 +1,3 @@
-// 캡처 JSON 목록에서 버튼, 다이얼로그, 입력창 모양 수와 글자 크기, 글자 색 가짓수를 집계합니다.
-
 export interface ScreenControl {
   tag: string;
   role: string | null;
@@ -109,14 +107,12 @@ export function hexColorOf(cssColor: string): string {
   return `#${hexByteOf(parsed.red)}${hexByteOf(parsed.green)}${hexByteOf(parsed.blue)}`;
 }
 
-// 브랜드 빨강이 통일되거나 소폭 조정되어도 주요 버튼으로 계속 잡히도록 역할 기준의 색상 범위로 판별합니다.
 export function isRedFill(cssColor: string): boolean {
   const parsed = rgbColorOf(cssColor);
   if (!parsed || parsed.alpha < 1) return false;
   return parsed.red >= 180 && parsed.red - parsed.green >= 80 && parsed.red - parsed.blue >= 80;
 }
 
-// 흰색(255)과 투명 배경을 빼고 밝은 무채색 채움만 보조 버튼으로 고릅니다.
 export function isGrayFill(cssColor: string): boolean {
   const parsed = rgbColorOf(cssColor);
   if (!parsed || parsed.alpha < 1) return false;
@@ -144,7 +140,6 @@ function borderLabelOf(border: string): string {
 
 function isActionButton(control: ScreenControl): boolean {
   if (control.tag !== "button" && control.tag !== "a") return false;
-  // 탭과 스위치는 역할이 다른 컨트롤이라 액션 버튼 집계에서 뺍니다.
   if (control.role === "tab" || control.role === "switch") return false;
   if (control.disabled) return false;
   return control.text.trim().length > 0 && control.h >= 28 && control.w >= 44;
@@ -162,8 +157,6 @@ function isDialogShell(control: ScreenControl): boolean {
   return control.tag === "dialog";
 }
 
-// 검색창 input은 바깥 상자가 테두리를 그려 input 자체는 투명하고 테두리가 없습니다.
-// 테두리가 있는 너비 60 초과 input만 이름 입력창으로 고릅니다.
 function isNameInput(control: ScreenControl): boolean {
   return control.tag === "input" && control.w > 60 && hasVisibleBorder(control.border);
 }

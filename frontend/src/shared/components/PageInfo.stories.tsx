@@ -5,7 +5,6 @@ import { PageInfo } from "./PageInfo";
 const meta = {
   title: "Shared/PageInfo",
   component: PageInfo,
-  // 지울 예정인 컴포넌트라 story 시각 회귀 기준 그림 대상에서 제외합니다.
   tags: ["autodocs", "skip-visual"],
   argTypes: {
     title: { control: "text", description: "페이지 제목" },

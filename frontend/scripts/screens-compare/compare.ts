@@ -1,7 +1,5 @@
 import pixelmatch from "pixelmatch";
 
-// 두 화면 캡처의 PNG 픽셀과 렌더링 값 JSON을 비교해 변경 목록과 마크다운 보고를 만듭니다.
-
 export interface RawImage {
   width: number;
   height: number;

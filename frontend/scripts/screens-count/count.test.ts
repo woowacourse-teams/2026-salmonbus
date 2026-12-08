@@ -65,18 +65,16 @@ describe("screens-count 순수 계산", () => {
     expect(isGrayFill("rgba(0, 0, 0, 0)")).toBe(false);
   });
 
-  it("주요 버튼, 보조 버튼, 다이얼로그, 이름 입력창과 글자 크기, 글자 색 가짓수를 센다", () => {
+  it("비활성 버튼, 탭 버튼, 테두리 없는 검색창 input을 제외하고 주요 버튼, 보조 버튼, 다이얼로그, 이름 입력창과 글자 크기, 글자 색 가짓수를 센다", () => {
     const screens: NamedScreenDump[] = [
       screenOf(
         "01-dialog",
         [
           controlOf({ text: "저장", bg: "rgb(232, 82, 63)", h: 48, radius: "8px" }),
           controlOf({ text: "취소", bg: "rgb(240, 236, 231)", color: "rgb(89, 85, 79)", h: 48, radius: "8px" }),
-          // 비활성 버튼과 탭 버튼은 주요/보조 버튼 수에 포함하지 않는다.
           controlOf({ text: "비활성", bg: "rgb(232, 228, 224)", disabled: true }),
           controlOf({ text: "그룹 탭", role: "tab", bg: "rgb(232, 83, 63)", h: 37, radius: "20px" }),
           controlOf({ tag: "dialog", text: "", bg: "rgb(250, 249, 247)", radius: "14px", w: 326, h: 180 }),
-          // 검색바 input은 테두리가 없어 이름 입력창에 포함되지 않는다.
           controlOf({
             tag: "input",
             text: "",

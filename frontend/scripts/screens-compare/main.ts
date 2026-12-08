@@ -109,7 +109,6 @@ function run(): void {
     diffDirectory: diffLabel,
   });
 
-  // 이전 비교에서 남은 차이 그림이 섞이지 않게 결과 폴더를 비운 뒤 이번 실행 결과만 남깁니다.
   rmSync(diffDirectory, { recursive: true, force: true });
   if (bundle.diffImages.size > 0) {
     mkdirSync(diffDirectory, { recursive: true });
