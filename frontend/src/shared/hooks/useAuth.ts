@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ApiResult } from "@/shared/api/client";
 import type { Member } from "@/shared/api/auth.types";
+import type { InAppWithdrawalOutcome } from "@/shared/native-auth/nativeSignIn";
 
 export type AuthState =
   | { status: "loading" }
@@ -15,6 +16,7 @@ interface AuthContextValue {
   changeNickname: (nickname: string) => Promise<ApiResult<Member>>;
   signOut: () => Promise<ApiResult<void>>;
   withdraw: () => Promise<ApiResult<void | { startUrl: string }>>;
+  withdrawAppleInApp: () => Promise<InAppWithdrawalOutcome>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

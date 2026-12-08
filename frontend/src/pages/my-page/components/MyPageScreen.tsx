@@ -8,7 +8,6 @@ import { GuestMyPage } from "./GuestMyPage";
 import { PrivacySection } from "./PrivacySection";
 import { WhatsNewLink } from "./WhatsNewLink";
 import { useAuth } from "@/shared/hooks/useAuth";
-import { withdrawAppleInApp } from "@/shared/native-auth/nativeSignIn";
 import { authErrorOf } from "@/shared/utils/authErrorOf";
 import * as buttonStyles from "@/shared/styles/button.css";
 import pencilIcon from "../assets/pencil.svg";
@@ -24,7 +23,7 @@ export function MyPageScreen() {
       active.current = false;
     };
   }, []);
-  const { state, reload, signOut, withdraw } = useAuth();
+  const { state, reload, signOut, withdraw, withdrawAppleInApp } = useAuth();
   const navigate = useNavigate();
   const [action, setAction] = useState<"logout" | "withdraw" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +71,6 @@ export function MyPageScreen() {
       return;
     }
     setAction(null);
-    if (outcome === "withdrawn") await reload();
     void navigate(outcome === "withdrawn" ? "/" : "/mypage", {
       replace: true,
       state: { notice: outcome === "withdrawn" ? "회원탈퇴가 완료됐어요" : "회원탈퇴를 취소했어요" },

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import * as api from "@/shared/api/auth.api";
 import { nextAuthState } from "@/shared/auth/authStatePolicy";
 import { AuthContext, type AuthState } from "@/shared/hooks/useAuth";
+import * as nativeSignIn from "@/shared/native-auth/nativeSignIn";
 import {
   allowDeviceRegistration,
   registerDeviceIfGranted,
@@ -77,5 +78,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }
 
-  return <AuthContext value={{ state, reload, changeNickname, signOut, withdraw }}>{children}</AuthContext>;
+  async function withdrawAppleInApp() {
+    mutations.current += 1;
+    const current = ++revision.current;
+    const outcome = await nativeSignIn.withdrawAppleInApp();
+    mutations.current -= 1;
+    if (current === revision.current && outcome === "withdrawn") setState({ status: "anonymous" });
+    return outcome;
+  }
+
+  return (
+    <AuthContext value={{ state, reload, changeNickname, signOut, withdraw, withdrawAppleInApp }}>
+      {children}
+    </AuthContext>
+  );
 }
