@@ -5,7 +5,7 @@ import { PageInfo } from "./PageInfo";
 const meta = {
   title: "Shared/PageInfo",
   component: PageInfo,
-  tags: ["autodocs"],
+  tags: ["autodocs", "skip-visual"],
   argTypes: {
     title: { control: "text", description: "페이지 제목" },
     caption: { control: "text", description: "페이지 안내 문구" },

@@ -4,9 +4,10 @@
 
 ## 규칙과 강제
 
-| 규칙                                                     | 강제                                              | 근거                             |
-| -------------------------------------------------------- | ------------------------------------------------- | -------------------------------- |
-| typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off | SAL-172 PR #247 comment-strip CI |
+| 규칙                                                     | 강제                                                         | 근거                             |
+| -------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------- |
+| typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off            | SAL-172 PR #247 comment-strip CI |
+| 공용 컴포넌트 모양이 의도 없이 바뀌지 않는다             | FRONTEND-CI `frontend-story-visual` (story 시각 회귀 테스트) | SAL-462                          |
 
 주석 제거 작업이 삭제할 수 있는 eslint-disable 주석에 의존하지 않습니다. 예외는 ESLint 설정으로 강제합니다.
 
@@ -78,3 +79,65 @@ healer 에이전트(Claude Code의 `playwright-test-healer`, Codex의 `playwrigh
     ```
 
     실패한 테스트가 여럿이고 판정이 서로 다르면, 테스트마다 이 형식으로 따로 보고합니다.
+
+## 화면 캡처, 집계, 비교
+
+교체 PR에서 화면이 의도대로만 바뀌었는지 확인할 때 씁니다. 이 스크립트는 CI에 걸지 않고 교체 PR 작업 중에만 로컬에서 돌립니다.
+
+전(before)은 바꾸기 전 코드에서, 후(after)는 바꾼 코드에서 찍습니다. `origin/dev` 코드로 전 캡처를 찍으려면 임시 워크트리에서 실행한 뒤 두 폴더 경로를 `screens:compare`에 넘깁니다.
+
+```sh
+git worktree add --detach <임시-워크트리> origin/dev
+(cd <임시-워크트리>/frontend && pnpm install --frozen-lockfile && SCREENS_NAME=before pnpm screens:capture)
+pnpm screens:compare -- <임시-워크트리>/frontend/test-results/screens/before test-results/screens/after
+```
+
+### 실행 명령
+
+```sh
+# 1. 화면 캡처 (35개 화면 상태의 PNG와 렌더링 값 JSON 생성)
+SCREENS_NAME=before pnpm screens:capture
+SCREENS_NAME=after pnpm screens:capture
+
+# 2. 캡처 JSON 집계 (버튼, 다이얼로그, 입력창 모양 수와 글자 크기, 글자 색 가짓수)
+pnpm screens:count -- test-results/screens/before
+
+# 3. 두 캡처 비교 (달라진 화면 목록 출력, 픽셀 차이 그림 저장)
+pnpm screens:compare -- test-results/screens/before test-results/screens/after
+```
+
+### 결과가 나오는 자리
+
+- 캡처 PNG와 JSON: `test-results/screens/<SCREENS_NAME>/` (`SCREENS_NAME`을 비우면 `current`)
+- 픽셀 차이 그림: `test-results/screens-diff/<전>-vs-<후>/`
+
+### 주의
+
+- Node 24로 실행합니다.
+- 캡처 서버는 포트 4189를 씁니다. 실행 전에 4189 포트가 비어 있는지 확인합니다.
+- 캡처는 Google Fonts를 실제로 받아 오므로 네트워크가 필요하고, 전과 후는 같은 기기에서 찍습니다.
+- 네이버 지도 SDK 요청은 mock이 막으므로 지도 자리는 실패 문구로 찍힙니다. 정상 결과입니다.
+- `screens:compare`는 보고용이므로 달라진 화면이 있어도 종료 코드 0으로 끝납니다. 인자나 경로가 잘못되면 종료 코드 1로 끝납니다.
+
+## 공용 컴포넌트 story 시각 회귀
+
+공용 컴포넌트 story의 모양이 의도 없이 바뀌는 것을 막기 위해 PR마다 FRONTEND-CI(`frontend-story-visual`)에서 기준 그림(`visual/__screenshots__/`)과 비교합니다.
+
+### 실행 명령
+
+```sh
+# 기준 그림과 비교 (Docker Playwright Linux 컨테이너에서 실행)
+pnpm stories:visual
+
+# 기준 그림 갱신 (Docker Playwright Linux 컨테이너에서 실행)
+pnpm stories:visual:update
+```
+
+### 기준 그림 갱신 절차
+
+- CI 실패를 없애려고 기준 그림을 갱신하지 않습니다. 기준 그림 갱신은 공용 컴포넌트 모양을 의도해서 바꾼 PR에서만 합니다.
+- 공용 컴포넌트 모양을 의도대로 바꿨거나 새 story를 추가했을 때 `pnpm stories:visual:update`로 기준 그림을 갱신하고 `visual/__screenshots__/` 변경을 PR에 포함합니다.
+- PR 작성자는 바뀐 그림을 PR 본문에 붙이고, 리뷰어가 의도한 변경인지 확인합니다.
+- 기준 그림은 반드시 Docker 컨테이너(`pnpm stories:visual:update`)로 만듭니다. macOS에서 직접 찍은 그림은 글꼴 렌더링이 다르므로 올리지 않습니다.
+- 시각 회귀 대상에서 제외할 story는 story 파일의 `tags`에 `"skip-visual"`을 넣습니다.
+- CI에서 실패하면 workflow artifact `story-visual-results`에서 actual, expected, diff 그림을 열 수 있습니다.
