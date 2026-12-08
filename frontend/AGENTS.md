@@ -78,3 +78,42 @@ healer 에이전트(Claude Code의 `playwright-test-healer`, Codex의 `playwrigh
     ```
 
     실패한 테스트가 여럿이고 판정이 서로 다르면, 테스트마다 이 형식으로 따로 보고합니다.
+
+## 화면 캡처, 집계, 비교
+
+교체 PR에서 화면이 의도대로만 바뀌었는지 확인할 때 씁니다. 이 스크립트는 CI에 걸지 않고 교체 PR 작업 중에만 로컬에서 돌립니다.
+
+전(before)은 바꾸기 전 코드에서, 후(after)는 바꾼 코드에서 찍습니다. `origin/dev` 코드로 전 캡처를 찍으려면 임시 워크트리에서 실행한 뒤 두 폴더 경로를 `screens:compare`에 넘깁니다.
+
+```sh
+git worktree add --detach <임시-워크트리> origin/dev
+(cd <임시-워크트리>/frontend && pnpm install --frozen-lockfile && SCREENS_NAME=before pnpm screens:capture)
+pnpm screens:compare -- <임시-워크트리>/frontend/test-results/screens/before test-results/screens/after
+```
+
+### 실행 명령
+
+```sh
+# 1. 화면 캡처 (35개 화면 상태의 PNG와 렌더링 값 JSON 생성)
+SCREENS_NAME=before pnpm screens:capture
+SCREENS_NAME=after pnpm screens:capture
+
+# 2. 캡처 JSON 집계 (버튼, 다이얼로그, 입력창 모양 수와 글자 크기, 글자 색 가짓수)
+pnpm screens:count -- test-results/screens/before
+
+# 3. 두 캡처 비교 (달라진 화면 목록 출력, 픽셀 차이 그림 저장)
+pnpm screens:compare -- test-results/screens/before test-results/screens/after
+```
+
+### 결과가 나오는 자리
+
+- 캡처 PNG와 JSON: `test-results/screens/<SCREENS_NAME>/` (`SCREENS_NAME`을 비우면 `current`)
+- 픽셀 차이 그림: `test-results/screens-diff/<전>-vs-<후>/`
+
+### 주의
+
+- Node 24로 실행합니다.
+- 캡처 서버는 포트 4189를 씁니다. 실행 전에 4189 포트가 비어 있는지 확인합니다.
+- 캡처는 Google Fonts를 실제로 받아 오므로 네트워크가 필요하고, 전과 후는 같은 기기에서 찍습니다.
+- 네이버 지도 SDK 요청은 mock이 막으므로 지도 자리는 실패 문구로 찍힙니다. 정상 결과입니다.
+- `screens:compare`는 보고용이므로 달라진 화면이 있어도 종료 코드 0으로 끝납니다. 인자나 경로가 잘못되면 종료 코드 1로 끝납니다.
