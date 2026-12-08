@@ -23,5 +23,13 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "e2e", "visual", "scripts", "playwright.config.ts", "playwright.screens.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    "visual",
+    "scripts",
+    "playwright.config.ts",
+    "playwright.screens.config.ts",
+    "playwright.stories.config.ts"
+  ]
 }

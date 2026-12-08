@@ -4,9 +4,10 @@
 
 ## 규칙과 강제
 
-| 규칙                                                     | 강제                                              | 근거                             |
-| -------------------------------------------------------- | ------------------------------------------------- | -------------------------------- |
-| typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off | SAL-172 PR #247 comment-strip CI |
+| 규칙                                                     | 강제                                                         | 근거                             |
+| -------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------- |
+| typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off            | SAL-172 PR #247 comment-strip CI |
+| 공용 컴포넌트 모양이 의도 없이 바뀌지 않는다             | FRONTEND-CI `frontend-story-visual` (story 시각 회귀 테스트) | SAL-462                          |
 
 주석 제거 작업이 삭제할 수 있는 eslint-disable 주석에 의존하지 않습니다. 예외는 ESLint 설정으로 강제합니다.
 
@@ -117,3 +118,26 @@ pnpm screens:compare -- test-results/screens/before test-results/screens/after
 - 캡처는 Google Fonts를 실제로 받아 오므로 네트워크가 필요하고, 전과 후는 같은 기기에서 찍습니다.
 - 네이버 지도 SDK 요청은 mock이 막으므로 지도 자리는 실패 문구로 찍힙니다. 정상 결과입니다.
 - `screens:compare`는 보고용이므로 달라진 화면이 있어도 종료 코드 0으로 끝납니다. 인자나 경로가 잘못되면 종료 코드 1로 끝납니다.
+
+## 공용 컴포넌트 story 시각 회귀
+
+공용 컴포넌트 story의 모양이 의도 없이 바뀌는 것을 막기 위해 PR마다 FRONTEND-CI(`frontend-story-visual`)에서 기준 그림(`visual/__screenshots__/`)과 비교합니다.
+
+### 실행 명령
+
+```sh
+# 기준 그림과 비교 (Docker Playwright Linux 컨테이너에서 실행)
+pnpm stories:visual
+
+# 기준 그림 갱신 (Docker Playwright Linux 컨테이너에서 실행)
+pnpm stories:visual:update
+```
+
+### 기준 그림 갱신 절차
+
+- CI 실패를 없애려고 기준 그림을 갱신하지 않습니다. 기준 그림 갱신은 공용 컴포넌트 모양을 의도해서 바꾼 PR에서만 합니다.
+- 공용 컴포넌트 모양을 의도대로 바꿨거나 새 story를 추가했을 때 `pnpm stories:visual:update`로 기준 그림을 갱신하고 `visual/__screenshots__/` 변경을 PR에 포함합니다.
+- PR 작성자는 바뀐 그림을 PR 본문에 붙이고, 리뷰어가 의도한 변경인지 확인합니다.
+- 기준 그림은 반드시 Docker 컨테이너(`pnpm stories:visual:update`)로 만듭니다. macOS에서 직접 찍은 그림은 글꼴 렌더링이 다르므로 올리지 않습니다.
+- 시각 회귀 대상에서 제외할 story는 story 파일의 `tags`에 `"skip-visual"`을 넣습니다.
+- CI에서 실패하면 workflow artifact `story-visual-results`에서 actual, expected, diff 그림을 열 수 있습니다.

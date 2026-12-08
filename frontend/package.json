@@ -31,6 +31,8 @@
     "screens:capture": "playwright test --config playwright.screens.config.ts",
     "screens:count": "node scripts/screens-count/main.ts",
     "screens:compare": "node scripts/screens-compare/main.ts",
+    "stories:visual": "node scripts/stories-visual/main.ts",
+    "stories:visual:update": "node scripts/stories-visual/main.ts --update",
     "ci:watch": "node scripts/ci-watch/main.ts"
   },
   "dependencies": {
