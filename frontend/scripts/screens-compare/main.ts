@@ -44,24 +44,43 @@ function loadScreenDirectory(directoryPath: string, label: string): Map<string, 
   }
 
   const entries = readdirSync(directoryPath).sort();
-  const screens = new Map<string, ScreenArtifacts>();
+  const pngScreenNames = new Set<string>();
+  const jsonScreenNames = new Set<string>();
 
   for (const fileName of entries) {
     if (fileName.endsWith(".png")) {
-      const screenName = fileName.slice(0, -".png".length);
-      const existing = screens.get(screenName) ?? { png: null, jsonText: null };
-      existing.png = decodePng(path.join(directoryPath, fileName));
-      screens.set(screenName, existing);
+      pngScreenNames.add(fileName.slice(0, -".png".length));
     } else if (fileName.endsWith(".json")) {
-      const screenName = fileName.slice(0, -".json".length);
-      const existing = screens.get(screenName) ?? { png: null, jsonText: null };
-      existing.jsonText = readFileSync(path.join(directoryPath, fileName), "utf8");
-      screens.set(screenName, existing);
+      jsonScreenNames.add(fileName.slice(0, -".json".length));
     }
   }
 
-  if (screens.size === 0) {
+  const screenNames = [...new Set([...pngScreenNames, ...jsonScreenNames])].sort();
+  if (screenNames.length === 0) {
     throw new Error(`${label} 캡처 폴더에 PNG 또는 JSON 파일이 없습니다: ${directoryPath}`);
+  }
+
+  const missingPairs: string[] = [];
+  for (const screenName of screenNames) {
+    if (!pngScreenNames.has(screenName)) {
+      missingPairs.push(`- ${screenName}: PNG 없음`);
+    } else if (!jsonScreenNames.has(screenName)) {
+      missingPairs.push(`- ${screenName}: JSON 없음`);
+    }
+  }
+
+  if (missingPairs.length > 0) {
+    throw new Error(
+      `${label} 캡처 폴더(${directoryPath})에 짝이 맞지 않는 화면이 있습니다:\n${missingPairs.join("\n")}\n캡처를 다시 찍어 주세요.`,
+    );
+  }
+
+  const screens = new Map<string, ScreenArtifacts>();
+  for (const screenName of screenNames) {
+    screens.set(screenName, {
+      png: decodePng(path.join(directoryPath, `${screenName}.png`)),
+      jsonText: readFileSync(path.join(directoryPath, `${screenName}.json`), "utf8"),
+    });
   }
   return screens;
 }

@@ -14,14 +14,13 @@ export interface ImageSize {
 export type PixelDiff =
   | { kind: "same"; totalPixels: number }
   | { kind: "changed"; diffPixels: number; totalPixels: number; diffImage: RawImage }
-  | { kind: "sizeChanged"; beforeSize: ImageSize; afterSize: ImageSize; diffPixels: number; diffImage: RawImage }
-  | { kind: "missingPng" };
+  | { kind: "sizeChanged"; beforeSize: ImageSize; afterSize: ImageSize; diffPixels: number; diffImage: RawImage };
 
-export type JsonDiff = "same" | "changed" | "missing";
+export type JsonDiff = "same" | "changed";
 
 export interface ScreenArtifacts {
-  png: RawImage | null;
-  jsonText: string | null;
+  png: RawImage;
+  jsonText: string;
 }
 
 export interface ChangedScreen {
@@ -60,9 +59,7 @@ function paddedPixelsOf(image: RawImage, targetWidth: number, targetHeight: numb
   return output;
 }
 
-export function pixelDiffOf(before: RawImage | null, after: RawImage | null): PixelDiff {
-  if (!before || !after) return { kind: "missingPng" };
-
+export function pixelDiffOf(before: RawImage, after: RawImage): PixelDiff {
   if (before.width !== after.width || before.height !== after.height) {
     const width = Math.max(before.width, after.width);
     const height = Math.max(before.height, after.height);
@@ -124,8 +121,7 @@ function canonicalJsonOf(rawText: string): string {
   }
 }
 
-export function jsonDiffOf(beforeText: string | null, afterText: string | null): JsonDiff {
-  if (beforeText === null || afterText === null) return "missing";
+export function jsonDiffOf(beforeText: string, afterText: string): JsonDiff {
   return canonicalJsonOf(beforeText) === canonicalJsonOf(afterText) ? "same" : "changed";
 }
 
@@ -215,8 +211,6 @@ function pixelCellOf(pixelDiff: PixelDiff): string {
     }
     case "sizeChanged":
       return `크기 변경 (${pixelDiff.beforeSize.width}x${pixelDiff.beforeSize.height} -> ${pixelDiff.afterSize.width}x${pixelDiff.afterSize.height})`;
-    case "missingPng":
-      return "PNG 없음";
     default: {
       const exhaustive: never = pixelDiff;
       return String(exhaustive);
@@ -230,8 +224,6 @@ function jsonCellOf(jsonDiff: JsonDiff): string {
       return "동일";
     case "changed":
       return "변경";
-    case "missing":
-      return "없음";
     default: {
       const exhaustive: never = jsonDiff;
       return String(exhaustive);
