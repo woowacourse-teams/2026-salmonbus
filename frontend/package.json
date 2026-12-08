@@ -28,6 +28,8 @@
     "test:e2e:dev": "E2E_SERVER=dev playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:watch": "E2E_SLOW_MO=500 playwright test --project=chromium --headed --workers=1 --timeout=120000",
+    "screens:capture": "playwright test --config playwright.screens.config.ts",
+    "screens:count": "node scripts/screens-count/main.ts",
     "ci:watch": "node scripts/ci-watch/main.ts"
   },
   "dependencies": {
