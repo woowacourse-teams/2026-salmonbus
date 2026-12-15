@@ -10,6 +10,7 @@ import { openBoard } from "../e2e/utils/verdict-board";
 import type { ScreenBox, ScreenControl, ScreenDump } from "../scripts/screens-count/count";
 import type { FavoriteTarget } from "../src/shared/api/favorites.types";
 import type { Weekday } from "../src/shared/api/notifications.types";
+import { pinGoogleFonts } from "./google-fonts";
 import { screensOutputDirectoryOf } from "./screens-setup";
 
 type ScreenFixtures = typeof test extends TestType<infer Fixtures, infer Worker> ? [Fixtures, Worker][0] : never;
@@ -28,6 +29,10 @@ const DEVICE_TOKEN = "a1b2c3d4".repeat(8);
 const outputDirectory = screensOutputDirectoryOf(process.env.SCREENS_NAME);
 
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+
+test.beforeEach(async ({ page }) => {
+  await pinGoogleFonts(page);
+});
 
 async function captureScreen(page: Page, screenName: string): Promise<void> {
   // E2E fixture가 시계를 멈춰 두므로 전환, media="print"로 지연 로드되는 Google Fonts(unicode-range),
