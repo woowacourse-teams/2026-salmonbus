@@ -88,7 +88,7 @@ function loadScreenDirectory(directoryPath: string, label: string): Map<string, 
 function diffDirectoryOf(beforePath: string, afterPath: string): string {
   const beforeName = path.basename(path.resolve(beforePath));
   const afterName = path.basename(path.resolve(afterPath));
-  return path.join("test-results", "screens-diff", `${beforeName}-vs-${afterName}`);
+  return path.join("visual-results", "screens-diff", `${beforeName}-vs-${afterName}`);
 }
 
 function run(): void {

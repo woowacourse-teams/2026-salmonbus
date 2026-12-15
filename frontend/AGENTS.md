@@ -89,7 +89,7 @@ healer 에이전트(Claude Code의 `playwright-test-healer`, Codex의 `playwrigh
 ```sh
 git worktree add --detach <임시-워크트리> origin/dev
 (cd <임시-워크트리>/frontend && pnpm install --frozen-lockfile && SCREENS_NAME=before pnpm screens:capture)
-pnpm screens:compare -- <임시-워크트리>/frontend/test-results/screens/before test-results/screens/after
+pnpm screens:compare -- <임시-워크트리>/frontend/visual-results/screens/before visual-results/screens/after
 ```
 
 ### 실행 명령
@@ -100,16 +100,16 @@ SCREENS_NAME=before pnpm screens:capture
 SCREENS_NAME=after pnpm screens:capture
 
 # 2. 캡처 JSON 집계 (버튼, 다이얼로그, 입력창 모양 수와 글자 크기, 글자 색 가짓수)
-pnpm screens:count -- test-results/screens/before
+pnpm screens:count -- visual-results/screens/before
 
 # 3. 두 캡처 비교 (달라진 화면 목록 출력, 픽셀 차이 그림 저장)
-pnpm screens:compare -- test-results/screens/before test-results/screens/after
+pnpm screens:compare -- visual-results/screens/before visual-results/screens/after
 ```
 
 ### 결과가 나오는 자리
 
-- 캡처 PNG와 JSON: `test-results/screens/<SCREENS_NAME>/` (`SCREENS_NAME`을 비우면 `current`)
-- 픽셀 차이 그림: `test-results/screens-diff/<전>-vs-<후>/`
+- 캡처 PNG와 JSON: `visual-results/screens/<SCREENS_NAME>/` (`SCREENS_NAME`을 비우면 `current`)
+- 픽셀 차이 그림: `visual-results/screens-diff/<전>-vs-<후>/`
 
 ### 주의
 

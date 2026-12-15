@@ -30,7 +30,7 @@ describe("screens-compare 순수 비교", () => {
   const labels = {
     beforeLabel: "before",
     afterLabel: "after",
-    diffDirectory: "test-results/screens-diff/before-vs-after",
+    diffDirectory: "visual-results/screens-diff/before-vs-after",
   };
 
   it("모든 화면이 같으면 달라진 화면이 없다고 한 줄로 알린다", () => {

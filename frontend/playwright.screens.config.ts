@@ -7,7 +7,6 @@ export default defineConfig({
   testDir: "./visual",
   testMatch: /screens\.spec\.ts/,
   globalSetup: "./visual/screens-setup.ts",
-  // 기본 outputDir(test-results)을 쓰면 다시 찍을 때 앞선 test-results/screens/<이름> 폴더가 지워집니다.
   outputDir: "test-results/screens-playwright",
   fullyParallel: true,
   retries: 0,

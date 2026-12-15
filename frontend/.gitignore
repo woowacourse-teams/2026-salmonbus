@@ -11,6 +11,7 @@ storybook-static
 
 # Playwright
 /test-results/
+/visual-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
