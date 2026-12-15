@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { pinGoogleFonts } from "./google-fonts";
 
 interface StoryEntry {
   id: string;
@@ -181,6 +182,7 @@ test.describe("공용 컴포넌트 story 시각 회귀", () => {
   test("모든 대상 story가 기준 그림과 일치해야 합니다", async ({ page }) => {
     const stories = await fetchVisualStories(page);
     test.setTimeout(BASE_STORY_TIMEOUT_MS + stories.length * PER_STORY_TIMEOUT_MS);
+    await pinGoogleFonts(page);
 
     for (const story of stories) {
       await test.step(`${story.title} / ${story.name} (${story.id})`, async () => {
@@ -203,6 +205,8 @@ test.describe("공용 컴포넌트 story 시각 회귀", () => {
 
           await expect.soft(page, `story 시각 회귀 불일치(${story.id})`).toHaveScreenshot(`${story.id}.png`, {
             animations: "disabled",
+            threshold: 0,
+            maxDiffPixels: 0,
           });
         } finally {
           page.off("pageerror", recordPageError);
