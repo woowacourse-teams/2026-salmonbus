@@ -119,6 +119,12 @@ pnpm screens:compare -- visual-results/screens/before visual-results/screens/aft
 - 네이버 지도 SDK 요청은 mock이 막으므로 지도 자리는 실패 문구로 찍힙니다. 정상 결과입니다.
 - `screens:compare`는 보고용이므로 달라진 화면이 있어도 종료 코드 0으로 끝납니다. 인자나 경로가 잘못되면 종료 코드 1로 끝납니다.
 
+### 비교가 보지 못하는 것
+
+- 캡처는 390x844 첫 화면만 찍습니다(`page.screenshot`에 `fullPage` 없음). 스크롤해야 보이는 영역은 그림에 들어가지 않습니다.
+- 렌더링 값 JSON의 `boxes`에는 위쪽 테두리, `outline`, 그림자(`box-shadow`) 중 하나가 있고 너비 120 이상, 높이 40 이상인 상자만 들어갑니다. 그 밖의 상자의 배경색은 픽셀 비교만 봅니다.
+- 렌더링 값 JSON은 요소의 위치를 담지 않고, 버튼 등 컨트롤(`controls`)의 글자는 앞 24자만 담습니다.
+
 ## 공용 컴포넌트 story 시각 회귀
 
 공용 컴포넌트 story의 모양이 의도 없이 바뀌는 것을 막기 위해 PR마다 FRONTEND-CI(`frontend-story-visual`)에서 기준 그림(`visual/__screenshots__/`)과 비교합니다.
