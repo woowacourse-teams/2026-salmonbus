@@ -1,4 +1,4 @@
-import { mergeTests, type Page } from "@playwright/test";
+import { mergeTests, type Page, type Route } from "@playwright/test";
 import { test, expect } from "./fixtures/naver-map";
 import { test as authTest, testMember } from "./fixtures/auth";
 import { apiPaths, observedAt, routeId } from "./fixtures/mock-data";
@@ -7,6 +7,8 @@ import { openRouteSearch, pickRoute } from "./utils/route-select";
 
 const pangyoPoint: [number, number] = [127.111136, 37.394761];
 const signedInTest = mergeTests(test, authTest);
+
+type StationTileAbortWindow = { __stationTileAbortReasons: string[] };
 
 test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
 
@@ -128,6 +130,58 @@ test("정류장 타일 실패를 재시도하고 생성 대기 타일은 화면 
   await expect(page.getByRole("button", { name: "판교역 API 정류장" })).toBeVisible();
   await expect(page.getByText("주변 정류장을 모두 불러오지 못했어요.")).toHaveCount(0);
   expect(attempts).toBe(3);
+});
+
+test("쓰지 않게 된 정류장 타일 요청은 정리 사유를 달아 취소한다", async ({ page }) => {
+  // 오류 수집은 운영에서만 켜진다. 수집기가 정상 취소를 가려낼 때 보는 fetch의 취소 사유를 직접 모은다.
+  await page.addInitScript(() => {
+    const reasons: string[] = [];
+    const fetchFromPage = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const signal = init?.signal;
+      if (signal && url.includes("/api/v2/stations/tiles/")) {
+        signal.addEventListener("abort", () => {
+          const reason: unknown = signal.reason;
+          reasons.push(typeof reason === "symbol" ? (reason.description ?? "") : "사유 없음");
+        });
+      }
+      return fetchFromPage(input, init);
+    };
+    (window as unknown as StationTileAbortWindow).__stationTileAbortReasons = reasons;
+  });
+  const uniqueAbortReasons = () =>
+    page.evaluate(() => [...new Set((window as unknown as StationTileAbortWindow).__stationTileAbortReasons)]);
+  let unsupportedTileAnswered: boolean | null = null;
+  const heldTiles: Route[] = [];
+  await page.route("**/api/v2/stations/tiles/14/*/*", async (route) => {
+    if (unsupportedTileAnswered !== false) {
+      heldTiles.push(route);
+      return;
+    }
+    unsupportedTileAnswered = true;
+    await route.fulfill({
+      status: 404,
+      json: { code: "ENDPOINT_NOT_FOUND", message: "정류장 지도 API 미배포", requestId: "test-station-map-off" },
+    });
+  });
+
+  try {
+    await page.goto("/");
+    await expect.poll(() => heldTiles.length).toBeGreaterThan(1);
+    const nav = page.getByRole("navigation", { name: "주요 메뉴", exact: true });
+    await nav.getByRole("link", { name: "마이페이지", exact: true }).click();
+    await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
+
+    await page.evaluate(() => {
+      (window as unknown as StationTileAbortWindow).__stationTileAbortReasons.length = 0;
+    });
+    unsupportedTileAnswered = false;
+    await nav.getByRole("link", { name: "홈", exact: true }).click();
+    await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
+  } finally {
+    for (const route of heldTiles) await route.abort().catch(() => {});
+  }
 });
 
 test("정류장 상세 조회 실패는 재시도할 수 있고 정상 빈 응답은 따로 표시한다", async ({ page }) => {
