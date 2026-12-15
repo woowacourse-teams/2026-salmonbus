@@ -106,4 +106,44 @@ describe("screens-compare 순수 비교", () => {
     expect(markdown).toContain("#### 없어짐 (1개)");
     expect(markdown).toContain("- 05-removed");
   });
+
+  it("색 채널이 1만 달라져도 안티앨리어싱 경계까지 픽셀 변경으로 잡는다", () => {
+    const brandBlock = solidImageOf(4, 4, [0xe8, 0x52, 0x3f, 255]);
+    const liveBusBlock = solidImageOf(4, 4, [0xe8, 0x53, 0x3f, 255]);
+    const solidBundle = comparisonBundleFrom(
+      new Map<string, ScreenArtifacts>([["01-solid", { png: brandBlock, jsonText: "{}" }]]),
+      new Map<string, ScreenArtifacts>([["01-solid", { png: liveBusBlock, jsonText: "{}" }]]),
+      labels,
+    );
+
+    expect(solidBundle.summary.changed).toHaveLength(1);
+    expect(solidBundle.summary.changed[0]?.pixelDiff).toMatchObject({ kind: "changed", diffPixels: 16 });
+
+    const edgeImageOf = (lineColor: [number, number, number, number]): RawImage => {
+      const width = 8;
+      const height = 8;
+      const pixels = new Uint8Array(width * height * 4);
+      for (let row = 0; row < height; row += 1) {
+        const rowColor: [number, number, number, number] =
+          row < 3 ? [255, 255, 255, 255] : row === 3 ? lineColor : [0, 0, 0, 255];
+        for (let column = 0; column < width; column += 1) {
+          const offset = (row * width + column) * 4;
+          pixels[offset] = rowColor[0];
+          pixels[offset + 1] = rowColor[1];
+          pixels[offset + 2] = rowColor[2];
+          pixels[offset + 3] = rowColor[3];
+        }
+      }
+      return { width, height, pixels };
+    };
+
+    const edgeBundle = comparisonBundleFrom(
+      new Map<string, ScreenArtifacts>([["02-edge", { png: edgeImageOf([0xe8, 0x52, 0x3f, 255]), jsonText: "{}" }]]),
+      new Map<string, ScreenArtifacts>([["02-edge", { png: edgeImageOf([0xe8, 0x53, 0x3f, 255]), jsonText: "{}" }]]),
+      labels,
+    );
+
+    expect(edgeBundle.summary.changed).toHaveLength(1);
+    expect(edgeBundle.summary.changed[0]?.pixelDiff).toMatchObject({ kind: "changed", diffPixels: 8 });
+  });
 });

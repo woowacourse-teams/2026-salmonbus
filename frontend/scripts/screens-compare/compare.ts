@@ -46,7 +46,7 @@ export interface ScreenComparisonBundle {
   diffImages: Map<string, RawImage>;
 }
 
-const PIXELMATCH_THRESHOLD = 0.1;
+const PIXELMATCH_THRESHOLD = 0;
 
 function paddedPixelsOf(image: RawImage, targetWidth: number, targetHeight: number): Uint8Array {
   const output = new Uint8Array(targetWidth * targetHeight * 4);
@@ -68,6 +68,7 @@ export function pixelDiffOf(before: RawImage, after: RawImage): PixelDiff {
     const diffPixelsBuffer = new Uint8Array(width * height * 4);
     const diffPixels = pixelmatch(beforePadded, afterPadded, diffPixelsBuffer, width, height, {
       threshold: PIXELMATCH_THRESHOLD,
+      includeAA: true,
     });
     return {
       kind: "sizeChanged",
@@ -82,6 +83,7 @@ export function pixelDiffOf(before: RawImage, after: RawImage): PixelDiff {
   const diffPixelsBuffer = new Uint8Array(totalPixels * 4);
   const diffPixels = pixelmatch(before.pixels, after.pixels, diffPixelsBuffer, before.width, before.height, {
     threshold: PIXELMATCH_THRESHOLD,
+    includeAA: true,
   });
 
   if (diffPixels === 0) {
