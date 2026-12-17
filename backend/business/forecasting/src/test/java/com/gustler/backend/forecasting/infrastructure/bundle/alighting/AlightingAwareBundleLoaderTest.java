@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.gustler.backend.forecasting.api.model.InspectModelBundle;
+import com.gustler.backend.forecasting.domain.model.Sha256;
 import com.gustler.backend.forecasting.domain.model.alighting.AlightingAwareSeatPredictor;
 import com.gustler.backend.forecasting.infrastructure.bundle.FileModelBundleInspector;
 import com.gustler.backend.forecasting.infrastructure.bundle.FileModelBundleLoader;
@@ -373,6 +374,93 @@ class AlightingAwareBundleLoaderTest {
 
         // then
         assertThat(AlightingAwareInferenceBundle.loadForServing(directory)).isNotNull();
+    }
+
+    @Test
+    void 외부에서_승인한_번들만_변환_전_검증을_인정한다() throws Exception {
+        String approval = migratedFixture();
+        var loaded = AlightingAwareInferenceBundle.loadForServing(directory, false, approval);
+        assertThat(loaded.digest()).isEqualTo(fileDigest("manifest.json"));
+    }
+
+    @Test
+    void 번들에_직접_적은_승인은_인정하지_않는다() throws Exception {
+        String approval = migratedFixture();
+        ObjectNode manifest = readObject("manifest.json");
+        manifest.put("identifier_migration", approval);
+        writeObject("manifest.json", manifest);
+
+        assertThatThrownBy(() -> AlightingAwareInferenceBundle.loadForServing(directory))
+            .hasMessageContaining("운영 적재 검증 근거");
+    }
+
+    @Test
+    void 승인_후_통계와_관련_해시를_모두_바꾸면_거부한다() throws Exception {
+        String approval = migratedFixture();
+        String name = "statistics-3330.json";
+        ObjectNode stats = readObject(name);
+        stats.put("min_per_stop", 2);
+        String changed = writeObject(name, stats);
+        String sourceName = "verification-source-manifest.json";
+        ObjectNode source = readObject(sourceName);
+        ((ObjectNode) source.get("files")).put(name, changed);
+        String sourceHash = writeObject(sourceName, source);
+        ObjectNode manifest = readObject("manifest.json");
+        ((ObjectNode) manifest.get("files")).put(name, changed).put(sourceName, sourceHash);
+        ((ObjectNode) manifest.get("runtime")).put("source_manifest_sha256", sourceHash);
+        writeObject("manifest.json", manifest);
+
+        assertThatThrownBy(() -> AlightingAwareInferenceBundle.loadForServing(directory, false, approval))
+            .hasMessageContaining("운영 적재 검증 근거");
+    }
+
+    @Test
+    void 승인_후_검증_근거와_확인서를_교체하면_거부한다() throws Exception {
+        String approval = migratedFixture();
+        String evidence = "evidence-settlement.json";
+        String receipt = "verification-settlement.json";
+        String changed = writeObject(evidence, JSON.createObjectNode().put("changed", true));
+        ObjectNode updated = readObject(receipt).put("evidence_sha256", changed);
+        ObjectNode manifest = readObject("manifest.json");
+        ((ObjectNode) manifest.get("files")).put(evidence, changed).put(receipt, writeObject(receipt, updated));
+        writeObject("manifest.json", manifest);
+
+        assertThatThrownBy(() -> AlightingAwareInferenceBundle.loadForServing(directory, false, approval))
+            .hasMessageContaining("운영 적재 검증 근거");
+    }
+
+    @Test
+    void 승인한_이전_원본과_확인서의_대상이_다르면_거부한다() throws Exception {
+        migratedFixture();
+        String unrelated = fileDigest("manifest.json") + ":" + Sha256.of("unrelated");
+        assertThatThrownBy(() -> AlightingAwareInferenceBundle.loadForServing(directory, false, unrelated))
+            .hasMessageContaining("운영 적재 검증 근거");
+    }
+
+    private String migratedFixture() throws Exception {
+        fixture();
+        servingFixture((1.3 + 10) / 3);
+        String name = "verification-source-manifest.json";
+        String previous = fileDigest(name);
+        ObjectNode source = readObject(name).put("training_variant", "causal-alighting-donkey-routeband-v1");
+        String current = writeObject(name, source);
+        ObjectNode manifest = readObject("manifest.json");
+        ((ObjectNode) manifest.get("files")).put(name, current);
+        ((ObjectNode) manifest.get("runtime")).put("source_manifest_sha256", current);
+        return writeObject("manifest.json", manifest) + ":" + previous;
+    }
+
+    private ObjectNode readObject(String name) throws Exception {
+        return (ObjectNode) JSON.readTree(Files.readAllBytes(directory.resolve(name)));
+    }
+
+    private String writeObject(String name, ObjectNode node) throws Exception {
+        Files.write(directory.resolve(name), JSON.writeValueAsBytes(node));
+        return fileDigest(name);
+    }
+
+    private String fileDigest(String name) throws Exception {
+        return Sha256.of(Files.readAllBytes(directory.resolve(name)));
     }
 
     private void servingFixture(final double seats) throws Exception {

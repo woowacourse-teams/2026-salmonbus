@@ -88,17 +88,17 @@ public final class AlightingAwareInferenceBundle {
     }
 
     public static AlightingAwareInferenceBundle load(Path directory) throws IOException {
-        return load(directory, false, false);
+        return load(directory, false, false, null);
     }
 
     /** 고정 통계를 읽는다. 비활성 번들도 허용하되 파일과 입력 계약은 같은 기준으로 검증한다. */
     public static AlightingAwareInferenceBundle loadForStatistics(Path directory) throws IOException {
         JsonNode manifest = JSON.readTree(readFile(directory.resolve("manifest.json")));
-        return load(directory, bool(manifest, "serving_ready"), false);
+        return bool(manifest, "serving_ready") ? loadForServing(directory) : load(directory);
     }
 
     public static AlightingAwareInferenceBundle loadForServing(Path directory) throws IOException {
-        return load(directory, true, false);
+        return loadForServing(directory, false);
     }
 
     /**
@@ -113,7 +113,15 @@ public final class AlightingAwareInferenceBundle {
         final boolean allowSyntheticFixture
     )
         throws IOException {
-        return load(directory, true, allowSyntheticFixture);
+        return loadForServing(directory, allowSyntheticFixture, System.getenv("MODEL_BUNDLE_IDENTIFIER_MIGRATION"));
+    }
+
+    static AlightingAwareInferenceBundle loadForServing(
+        Path directory,
+        boolean allowSyntheticFixture,
+        String migrationApproval
+    ) throws IOException {
+        return load(directory, true, allowSyntheticFixture, migrationApproval);
     }
 
     public String digest() {
@@ -141,7 +149,8 @@ public final class AlightingAwareInferenceBundle {
     private static AlightingAwareInferenceBundle load(
         Path directory,
         final boolean serving,
-        final boolean allowSyntheticFixture
+        final boolean allowSyntheticFixture,
+        String migrationApproval
     ) throws IOException {
         require(!Files.isSymbolicLink(directory), "번들 디렉터리는 심볼릭 링크일 수 없다");
         byte[] manifestBytes = readFile(directory.resolve("manifest.json"));
@@ -163,8 +172,10 @@ public final class AlightingAwareInferenceBundle {
             validateExtendedHours(extended, routes);
             require(AlightingAwareConfirmedServingVerification.isConfirmed(files), "확정 입력이 필요한 시간 확장 모델이다");
         }
+        String manifestDigest = digest(manifestBytes);
         if (serving) {
-            verifyServing(manifest, files, allowSyntheticFixture);
+            String previous = approvedPreviousSource(manifestDigest, migrationApproval);
+            verifyServing(manifest, files, allowSyntheticFixture, previous);
             verifyGolden(predictor, required(files, "golden.json"));
             verifyGolden(predictor, required(files, "boundaries.json"));
         }
@@ -173,7 +184,7 @@ public final class AlightingAwareInferenceBundle {
                 statistics,
                 manifest,
                 statsManifest,
-                digest(manifestBytes),
+                manifestDigest,
                 extended
         );
     }
@@ -284,10 +295,19 @@ public final class AlightingAwareInferenceBundle {
         }
     }
 
+    // 변환 도구가 출력한 '새 운영 manifest 해시:이전 검증 원본 해시'는 번들 밖에서만 받는다.
+    private static String approvedPreviousSource(String manifestDigest, String approval) {
+        if (approval == null || !approval.matches(manifestDigest + ":[a-f0-9]{64}")) {
+            return null;
+        }
+        return approval.substring(manifestDigest.length() + 1);
+    }
+
     private static void verifyServing(
         JsonNode manifest,
         Map<String, JsonNode> files,
-        final boolean allowSyntheticFixture
+        final boolean allowSyntheticFixture,
+        String previousSource
     ) {
         JsonNode runtime = manifest.get("runtime");
         require(runtime != null && runtime.isObject(), "운영 적재 계약이 없다");
@@ -307,11 +327,12 @@ public final class AlightingAwareInferenceBundle {
             expectedScope = "all-hours-horizon-1-12";
         }
         require(text(runtime, "scope").equals(expectedScope), "지원하는 시간대 또는 예보 거리가 다르다");
-        String sourceDigest = verifySourceManifest(
+        String evidenceDigest = verifySourceManifest(
                 manifest,
                 runtime,
                 files,
-                routes
+                routes,
+                previousSource
         );
         List<String> unverified = unverifiedChecks(
                 manifest,
@@ -328,7 +349,7 @@ public final class AlightingAwareInferenceBundle {
             require(hasMatchingVerification(
                     receipt,
                     check,
-                    sourceDigest,
+                    evidenceDigest,
                     manifest
             ), "운영 적재 검증 근거가 다르다: " + check);
             JsonNode evidence = required(files, "evidence-" + check + ".json");
@@ -337,7 +358,7 @@ public final class AlightingAwareInferenceBundle {
                         check,
                         receipt,
                         evidence,
-                        sourceDigest,
+                        evidenceDigest,
                         routes
                 );
             }
@@ -348,7 +369,8 @@ public final class AlightingAwareInferenceBundle {
         JsonNode manifest,
         JsonNode runtime,
         Map<String, JsonNode> files,
-        List<String> routes
+        List<String> routes,
+        String previousSource
     ) {
         String sourceDigest = text(runtime, "source_manifest_sha256");
         require(sourceDigest.matches("[a-f0-9]{64}"), "원본 manifest의 SHA-256 해시가 없거나 형식이 올바르지 않다");
@@ -356,6 +378,7 @@ public final class AlightingAwareInferenceBundle {
         require(text(manifest.get("files"), "verification-source-manifest.json").equals(sourceDigest),
             "검증한 원본 manifest와 다르다");
         require(!bool(original, "serving_ready"), "검증 원본 번들은 비활성 상태여야 한다");
+        String evidenceDigest = previousSource == null ? sourceDigest : previousSource;
         if (files.containsKey("extended-hours.json")) {
             require(original.get("files").has("extended-hours.json"), "검증 원본에 시간 확장 모델이 없다");
             List<String> holidays = texts(original.get("extended_holiday_dates"));
@@ -366,7 +389,7 @@ public final class AlightingAwareInferenceBundle {
             require(substitutions.equals(holidayWeekendSubstitutions(manifest)), "검증 원본과 운영 번들의 공휴일 대체 노선이 다르다");
             verifyExtended(
                     result,
-                    sourceDigest,
+                    evidenceDigest,
                     text(original, "extended_verification_code_sha"),
                     routes,
                     substitutions
@@ -376,7 +399,7 @@ public final class AlightingAwareInferenceBundle {
             require(text(original.get("files"), name).equals(text(manifest.get("files"), name)),
                 "검증 이후 원본 파일이 바뀌었다: " + name);
         }
-        return sourceDigest;
+        return evidenceDigest;
     }
 
     /**
