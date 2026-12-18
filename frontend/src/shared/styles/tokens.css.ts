@@ -66,10 +66,10 @@ const palette = paletteValues as BrandedPalette<typeof paletteValues>;
 
 const roleColors = {
   bg: {
-    canvas: palette.warmGray[50],
+    page: palette.warmGray[50],
     surface: palette.gray[0],
-    brandSolid: palette.red[500],
-    neutralWeak: palette.warmGray[110],
+    brand: palette.red[500],
+    neutral: palette.warmGray[110],
     disabled: palette.warmGray[150],
   },
   fg: {

@@ -9,10 +9,10 @@ interface TokenEntry {
 }
 
 const roleColorTokens: readonly TokenEntry[] = [
-  { label: "bg.canvas", value: vars.color.bg.canvas },
+  { label: "bg.page", value: vars.color.bg.page },
   { label: "bg.surface", value: vars.color.bg.surface },
-  { label: "bg.brandSolid", value: vars.color.bg.brandSolid },
-  { label: "bg.neutralWeak", value: vars.color.bg.neutralWeak },
+  { label: "bg.brand", value: vars.color.bg.brand },
+  { label: "bg.neutral", value: vars.color.bg.neutral },
   { label: "bg.disabled", value: vars.color.bg.disabled },
   { label: "fg.default", value: vars.color.fg.default },
   { label: "fg.muted", value: vars.color.fg.muted },

@@ -6,7 +6,7 @@ export const page = style({
   flexDirection: "column",
   gap: vars.space[12],
   padding: vars.space[12],
-  background: vars.color.bg.canvas,
+  background: vars.color.bg.page,
   color: vars.color.fg.default,
   fontFamily: "'Noto Sans KR', sans-serif",
   minHeight: "100%",
@@ -86,7 +86,7 @@ export const spaceName = style({
 export const spaceBar = style({
   height: 10,
   borderRadius: vars.radius[4],
-  background: vars.color.bg.brandSolid,
+  background: vars.color.bg.brand,
 });
 
 export const radiusGrid = style({
@@ -109,7 +109,7 @@ export const radiusItem = style({
 export const radiusBox = style({
   width: 44,
   height: 24,
-  background: vars.color.bg.neutralWeak,
+  background: vars.color.bg.neutral,
   border: `1px solid ${vars.color.stroke.focus}`,
 });
 
