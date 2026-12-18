@@ -25,22 +25,33 @@ export const heading = style({
   color: vars.color.fg.default,
 });
 
+const cell = style({
+  background: vars.color.bg.surface,
+  border: `1px solid ${vars.color.stroke.default}`,
+});
+
+const label = style({
+  fontSize: 11,
+  fontWeight: 500,
+});
+
 export const colorGrid = style({
   display: "grid",
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
   gap: vars.space[6],
 });
 
-export const colorRow = style({
-  display: "flex",
-  alignItems: "center",
-  gap: vars.space[8],
-  padding: vars.space[6],
-  borderRadius: vars.radius[8],
-  background: vars.color.bg.surface,
-  border: `1px solid ${vars.color.stroke.default}`,
-  minWidth: 0,
-});
+export const colorRow = style([
+  cell,
+  {
+    display: "flex",
+    alignItems: "center",
+    gap: vars.space[8],
+    padding: vars.space[6],
+    borderRadius: vars.radius[8],
+    minWidth: 0,
+  },
+]);
 
 export const colorSwatch = style({
   width: 20,
@@ -50,14 +61,15 @@ export const colorSwatch = style({
   border: `1px solid ${vars.color.stroke.default}`,
 });
 
-export const tokenLabel = style({
-  fontSize: 11,
-  fontWeight: 500,
-  color: vars.color.fg.default,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-});
+export const tokenLabel = style([
+  label,
+  {
+    color: vars.color.fg.default,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+]);
 
 export const spaceGrid = style({
   display: "grid",
@@ -65,23 +77,25 @@ export const spaceGrid = style({
   gap: vars.space[4],
 });
 
-export const spaceRow = style({
-  display: "flex",
-  alignItems: "center",
-  gap: vars.space[8],
-  padding: `${vars.space[4]} ${vars.space[6]}`,
-  borderRadius: vars.radius[6],
-  background: vars.color.bg.surface,
-  border: `1px solid ${vars.color.stroke.default}`,
-});
+export const spaceRow = style([
+  cell,
+  {
+    display: "flex",
+    alignItems: "center",
+    gap: vars.space[8],
+    padding: `${vars.space[4]} ${vars.space[6]}`,
+    borderRadius: vars.radius[6],
+  },
+]);
 
-export const spaceName = style({
-  width: 56,
-  flexShrink: 0,
-  fontSize: 11,
-  fontWeight: 500,
-  color: vars.color.fg.muted,
-});
+export const spaceName = style([
+  label,
+  {
+    width: 56,
+    flexShrink: 0,
+    color: vars.color.fg.muted,
+  },
+]);
 
 export const spaceBar = style({
   height: 10,
@@ -95,16 +109,17 @@ export const radiusGrid = style({
   gap: vars.space[6],
 });
 
-export const radiusItem = style({
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  gap: vars.space[4],
-  padding: vars.space[6],
-  borderRadius: vars.radius[8],
-  background: vars.color.bg.surface,
-  border: `1px solid ${vars.color.stroke.default}`,
-});
+export const radiusItem = style([
+  cell,
+  {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: vars.space[4],
+    padding: vars.space[6],
+    borderRadius: vars.radius[8],
+  },
+]);
 
 export const radiusBox = style({
   width: 44,
@@ -113,8 +128,4 @@ export const radiusBox = style({
   border: `1px solid ${vars.color.stroke.focus}`,
 });
 
-export const radiusName = style({
-  fontSize: 11,
-  fontWeight: 500,
-  color: vars.color.fg.muted,
-});
+export const radiusName = style([label, { color: vars.color.fg.muted }]);

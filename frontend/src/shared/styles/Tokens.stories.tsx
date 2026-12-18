@@ -3,54 +3,17 @@ import { expect, within } from "storybook/test";
 import { vars } from "@/shared/styles/tokens.css";
 import * as styles from "./Tokens.stories.css";
 
-interface TokenEntry {
-  readonly label: string;
-  readonly value: string;
-}
+const roleColorGroups = { bg: vars.color.bg, fg: vars.color.fg, stroke: vars.color.stroke };
 
-const roleColorTokens: readonly TokenEntry[] = [
-  { label: "bg.page", value: vars.color.bg.page },
-  { label: "bg.surface", value: vars.color.bg.surface },
-  { label: "bg.brand", value: vars.color.bg.brand },
-  { label: "bg.neutral", value: vars.color.bg.neutral },
-  { label: "bg.disabled", value: vars.color.bg.disabled },
-  { label: "fg.default", value: vars.color.fg.default },
-  { label: "fg.muted", value: vars.color.fg.muted },
-  { label: "fg.onBrand", value: vars.color.fg.onBrand },
-  { label: "fg.onNeutral", value: vars.color.fg.onNeutral },
-  { label: "fg.disabled", value: vars.color.fg.disabled },
-  { label: "fg.error", value: vars.color.fg.error },
-  { label: "stroke.default", value: vars.color.stroke.default },
-  { label: "stroke.focus", value: vars.color.stroke.focus },
-];
+const roleColorTokens = Object.entries(roleColorGroups).flatMap(([group, tokens]) =>
+  Object.entries(tokens).map(([name, value]) => ({ label: `${group}.${name}`, value })),
+);
 
-const spaceTokens: readonly TokenEntry[] = [
-  { label: "space[4]", value: vars.space[4] },
-  { label: "space[6]", value: vars.space[6] },
-  { label: "space[8]", value: vars.space[8] },
-  { label: "space[10]", value: vars.space[10] },
-  { label: "space[12]", value: vars.space[12] },
-  { label: "space[14]", value: vars.space[14] },
-  { label: "space[16]", value: vars.space[16] },
-  { label: "space[18]", value: vars.space[18] },
-  { label: "space[20]", value: vars.space[20] },
-  { label: "space[24]", value: vars.space[24] },
-  { label: "space[32]", value: vars.space[32] },
-];
+const spaceTokens = Object.entries(vars.space).map(([step, value]) => ({ label: `space[${step}]`, value }));
 
-const radiusTokens: readonly TokenEntry[] = [
-  { label: "4", value: vars.radius[4] },
-  { label: "6", value: vars.radius[6] },
-  { label: "8", value: vars.radius[8] },
-  { label: "10", value: vars.radius[10] },
-  { label: "12", value: vars.radius[12] },
-  { label: "14", value: vars.radius[14] },
-  { label: "16", value: vars.radius[16] },
-  { label: "20", value: vars.radius[20] },
-  { label: "24", value: vars.radius[24] },
-  { label: "28", value: vars.radius[28] },
-  { label: "full", value: vars.radius.full },
-];
+const radiusTokens = Object.entries(vars.radius)
+  .filter(([step]) => step === "full" || !Number.isNaN(Number(step)))
+  .map(([step, value]) => ({ label: step, value }));
 
 function TokenCatalog() {
   return (
