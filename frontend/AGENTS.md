@@ -8,6 +8,7 @@
 | -------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------- |
 | typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off            | SAL-172 PR #247 comment-strip CI |
 | 공용 컴포넌트 모양이 의도 없이 바뀌지 않는다             | FRONTEND-CI `frontend-story-visual` (story 시각 회귀 테스트) | SAL-462                          |
+| 팔레트는 tokens.css.ts 안에서만 import한다               | eslint.config.js no-restricted-imports (palette.ts 금지)     | SAL-463                          |
 
 주석 제거 작업이 삭제할 수 있는 eslint-disable 주석에 의존하지 않습니다. 예외는 ESLint 설정으로 강제합니다.
 
