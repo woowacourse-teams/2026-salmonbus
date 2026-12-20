@@ -152,14 +152,14 @@ test("쓰지 않게 된 정류장 타일 요청은 정리 사유를 달아 취�
   });
   const uniqueAbortReasons = () =>
     page.evaluate(() => [...new Set((window as unknown as StationTileAbortWindow).__stationTileAbortReasons)]);
-  let unsupportedTileAnswered: boolean | null = null;
+  let answerNextTileAsUnsupported = false;
   const heldTiles: Route[] = [];
   await page.route("**/api/v2/stations/tiles/14/*/*", async (route) => {
-    if (unsupportedTileAnswered !== false) {
+    if (!answerNextTileAsUnsupported) {
       heldTiles.push(route);
       return;
     }
-    unsupportedTileAnswered = true;
+    answerNextTileAsUnsupported = false;
     await route.fulfill({
       status: 404,
       json: { code: "ENDPOINT_NOT_FOUND", message: "정류장 지도 API 미배포", requestId: "test-station-map-off" },
@@ -179,7 +179,7 @@ test("쓰지 않게 된 정류장 타일 요청은 정리 사유를 달아 취�
       await page.evaluate(() => {
         (window as unknown as StationTileAbortWindow).__stationTileAbortReasons.length = 0;
       });
-      unsupportedTileAnswered = false;
+      answerNextTileAsUnsupported = true;
       await nav.getByRole("link", { name: "홈", exact: true }).click();
       await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
     });
