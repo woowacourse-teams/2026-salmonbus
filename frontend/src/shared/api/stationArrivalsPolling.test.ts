@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
 import type { ApiFailure, ApiResult, ApiSuccess } from "./client";
-import { PENDING_RESOURCE } from "./polledResource";
+import { nextResourceFrom, PENDING_RESOURCE } from "./polledResource";
 import { referenceClockFrom } from "./referenceClock";
 import {
   nextStationArrivalPollFrom,
-  nextStationArrivalsResource,
+  stationArrivalsResourceFor,
   stationArrivalSelectionKey,
   withStationArrivalClock,
 } from "./stationArrivalsPolling";
@@ -185,11 +185,14 @@ describe("nextStationArrivalPollFrom", () => {
   });
 });
 
-describe("nextStationArrivalsResource", () => {
+describe("stationArrivalsResourceFor", () => {
   it("네트워크 갱신 실패에는 마지막 데이터를 보존하지만 판본 충돌에는 이전 ETA를 버린다", () => {
-    const previous = nextStationArrivalsResource(PENDING_RESOURCE, success(), 10);
-    const failedRefresh = nextStationArrivalsResource(previous, failed({ kind: "network", cause: null }), 20);
-    expect(failedRefresh).toMatchObject({ status: "refetchError", latestSuccess: { receivedAt: 10 } });
+    const previous = nextResourceFrom(PENDING_RESOURCE, success(), 10);
+    const failedRefresh = nextResourceFrom(previous, failed({ kind: "network", cause: null }), 20);
+    expect(stationArrivalsResourceFor(failedRefresh)).toMatchObject({
+      status: "refetchError",
+      latestSuccess: { receivedAt: 10 },
+    });
 
     const conflict: ApiFailure = {
       kind: "contract",
@@ -197,7 +200,7 @@ describe("nextStationArrivalsResource", () => {
       retryAfterMs: null,
       error: { code: "REFERENCE_VERSION_CONFLICT", message: "", requestId: "arrival-409" },
     };
-    const conflicted = nextStationArrivalsResource(failedRefresh, failed(conflict), 30);
+    const conflicted = stationArrivalsResourceFor(nextResourceFrom(failedRefresh, failed(conflict), 30));
 
     expect(conflicted).toEqual({ status: "loadingError", failure: conflict });
     expect(conflicted).not.toHaveProperty("latestSuccess");
@@ -205,7 +208,7 @@ describe("nextStationArrivalsResource", () => {
 
   it("fallback 시계를 성공 resource에 보존해 UI 카운트다운에도 같은 시계를 제공한다", () => {
     const result = withStationArrivalClock(success(), () => 500);
-    const resource = nextStationArrivalsResource(PENDING_RESOURCE, result, 999_999);
+    const resource = stationArrivalsResourceFor(nextResourceFrom(PENDING_RESOURCE, result, 999_999));
 
     expect(resource).toMatchObject({
       status: "success",

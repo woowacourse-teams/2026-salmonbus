@@ -18,6 +18,8 @@ export interface PolledQuery<T> {
   queryKey: QueryKey;
   request: (signal: AbortSignal) => Promise<ApiResult<T>>;
   nextPoll?: (result: ApiResult<T>) => PollDecision;
+  /** 켜면 nextPoll이 stop을 돌려준 뒤로는 화면 복귀나 연결 복구에도 다시 조회하지 않는다. */
+  stopIsFinal?: boolean;
 }
 
 export type PolledRequestState = "idle" | "loading" | "scheduled" | "stopped";
@@ -82,14 +84,24 @@ export function requestStateFrom(
   return decision.kind === "again" ? "scheduled" : "stopped";
 }
 
+// 다음 조회까지의 간격은 상태가 바뀐 시점에 한 번만 계산한다.
+// TanStack Query는 렌더링할 때마다 간격을 다시 묻는데, 서버가 알려 준 시각까지 남은 시간처럼 시계에 기대는 규칙은 물을 때마다 값이 달라져 타이머를 계속 다시 건다.
+const pollDelays = new WeakMap<object, number | false>();
+
+function pollDelayFrom<T>(query: PolledQuery<T>, state: PolledState<T>): number | false {
+  const known = pollDelays.get(state);
+  if (known !== undefined) return known;
+  const decision = pollDecisionFrom(query, state);
+  const delay = decision?.kind === "again" ? decision.delayMs : false;
+  pollDelays.set(state, delay);
+  return delay;
+}
+
 function optionsOf<T>(query: PolledQuery<T>) {
   return queryOptions<PolledSnapshot<T>, ApiFailure>({
     queryKey: query.queryKey,
     queryFn: async ({ signal }) => snapshotFrom(await query.request(disposableSignalFrom(signal)), Date.now()),
-    refetchInterval: ({ state }) => {
-      const decision = pollDecisionFrom(query, state);
-      return decision?.kind === "again" ? decision.delayMs : false;
-    },
+    refetchInterval: ({ state }) => pollDelayFrom(query, state),
     retry: false,
     // 오프라인에서도 요청을 보내고 network 실패를 받는다. 실패 뒤 간격은 pollSchedule이 정한다.
     networkMode: "always",
@@ -108,7 +120,11 @@ function useFocused(): boolean {
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
   const focused = useFocused();
   // 화면이 숨어 있는 동안에는 요청하지 않는다. 다시 보이면 enabled가 켜지면서 조회한다.
-  const { data, error } = useQuery({ ...optionsOf(query ?? idleQuery<T>()), enabled: query !== null && focused });
+  const { data, error } = useQuery({
+    ...optionsOf(query ?? idleQuery<T>()),
+    enabled: ({ state }) =>
+      query !== null && focused && !(query.stopIsFinal === true && pollDecisionFrom(query, state)?.kind === "stop"),
+  });
   const key = query === null ? null : hashKey(query.queryKey);
   // 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
   const [held, setHeld] = useState<{ key: string; failure: ApiFailure } | null>(null);

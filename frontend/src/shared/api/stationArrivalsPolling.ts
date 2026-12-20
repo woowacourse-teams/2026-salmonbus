@@ -1,6 +1,8 @@
 import type { ApiResult } from "./client";
 import { nextPollFrom, type PollDecision } from "./pollSchedule";
-import { nextResourceFrom, type PolledResource } from "./polledResource";
+import type { PolledQuery } from "./polledQuery";
+import type { PolledResource } from "./polledResource";
+import { fetchStationArrivals } from "./stationArrivals.api";
 import type { StationArrivalQuery, StationArrivalsResponse } from "./stationArrivals.types";
 
 const MIN_REFRESH_DELAY_MS = 1_000;
@@ -50,15 +52,20 @@ export function nextStationArrivalPollFrom(result: ApiResult<StationRefreshTimin
   return { kind: "again", delayMs: Math.max(MIN_REFRESH_DELAY_MS, suggestedAt - referenceNow) };
 }
 
-export function nextStationArrivalsResource(
-  previous: PolledResource<StationArrivalsResponse>,
-  result: ApiResult<StationArrivalsResponse>,
-  receivedAt: number,
-): PolledResource<StationArrivalsResponse> {
-  // 판본 충돌 뒤에는 이전 방문의 ETA를 보존하지 않는다. 새 방문을 선택해야 다시 조회한다.
-  if (!result.ok && result.failure.kind === "contract" && result.failure.status === 409) {
-    return { status: "loadingError", failure: result.failure };
-  }
+export function stationArrivalsQuery(selection: StationArrivalQuery): PolledQuery<StationArrivalsResponse> {
+  return {
+    queryKey: ["stationArrivals", stationArrivalSelectionKey(selection)],
+    request: async (signal) => withStationArrivalClock(await fetchStationArrivals(selection, { signal })),
+    nextPoll: nextStationArrivalPollFrom,
+    stopIsFinal: true,
+  };
+}
 
-  return nextResourceFrom(previous, result, receivedAt);
+/** 판본 충돌 뒤에는 이전 방문의 ETA를 보존하지 않는다. 새 방문을 선택해야 다시 조회한다. */
+export function stationArrivalsResourceFor(
+  resource: PolledResource<StationArrivalsResponse>,
+): PolledResource<StationArrivalsResponse> {
+  return resource.status === "refetchError" && resource.failure.kind === "contract" && resource.failure.status === 409
+    ? { status: "loadingError", failure: resource.failure }
+    : resource;
 }
