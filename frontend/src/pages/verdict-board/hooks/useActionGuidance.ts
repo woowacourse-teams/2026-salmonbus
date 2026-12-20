@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fetchSalmonAction } from "@/shared/api/salmonAction.api";
-import { usePolledRequest } from "@/shared/api/usePolledRequest";
+import { usePolledResource } from "@/shared/api/polledQuery";
 import type { StationArrivalSelection } from "@/shared/api/stationArrivals.types";
 import { actionGuidanceOf, type ActionGuidanceView } from "../components/actionGuidance";
 
@@ -10,18 +10,20 @@ import { actionGuidanceOf, type ActionGuidanceView } from "../components/actionG
  */
 export function useActionGuidance(selection: StationArrivalSelection | null): ActionGuidanceView {
   const [disabled, setDisabled] = useState(false);
-  const key =
-    disabled || selection === null ? null : `${selection.routeId}/${selection.stationId}/${selection.stopSequence}`;
-  const { resource } = usePolledRequest(async (_key, signal) => {
-    if (selection === null) {
-      return { ok: false as const, failure: { kind: "aborted" as const } };
-    }
-    const result = await fetchSalmonAction(selection, signal);
-    if (result.ok && result.body.kind === "DISABLED") {
-      setDisabled(true);
-    }
-    return result;
-  }, key);
+  const resource = usePolledResource(
+    disabled || selection === null
+      ? null
+      : {
+          queryKey: ["salmonAction", selection.routeId, selection.stationId, selection.stopSequence],
+          request: async (signal) => {
+            const result = await fetchSalmonAction(selection, signal);
+            if (result.ok && result.body.kind === "DISABLED") {
+              setDisabled(true);
+            }
+            return result;
+          },
+        },
+  );
 
   return actionGuidanceOf(resource);
 }

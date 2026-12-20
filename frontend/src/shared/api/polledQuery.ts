@@ -1,0 +1,143 @@
+import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  focusManager,
+  hashKey,
+  queryOptions,
+  useIsFetching,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
+import { REQUEST_DISPOSED } from "./cancellation";
+import type { ApiFailure, ApiResult, ApiSuccess } from "./client";
+import { nextPollFrom, type PollDecision } from "./pollSchedule";
+import { IDLE_RESOURCE, PENDING_RESOURCE, type PolledResource } from "./polledResource";
+
+export interface PolledQuery<T> {
+  queryKey: QueryKey;
+  request: (signal: AbortSignal) => Promise<ApiResult<T>>;
+  nextPoll?: (result: ApiResult<T>) => PollDecision;
+}
+
+export type PolledRequestState = "idle" | "loading" | "scheduled" | "stopped";
+
+export interface PolledRequest<T> {
+  resource: PolledResource<T>;
+  requestState: PolledRequestState;
+}
+
+export interface PolledSnapshot<T> {
+  success: ApiSuccess<T>;
+  receivedAt: number;
+}
+
+interface PolledState<T> {
+  data: PolledSnapshot<T> | undefined;
+  error: ApiFailure | null;
+}
+
+const IDLE_QUERY_KEY: QueryKey = ["idle"];
+
+function idleQuery<T>(): PolledQuery<T> {
+  return { queryKey: IDLE_QUERY_KEY, request: () => Promise.resolve({ ok: false, failure: { kind: "aborted" } }) };
+}
+
+// TanStack Query는 사유 없이 abort()를 부른다. 실패 수집이 정상 취소로 알아보는 사유로 바꿔 넘긴다.
+export function disposableSignalFrom(signal: AbortSignal): AbortSignal {
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort(REQUEST_DISPOSED);
+  else signal.addEventListener("abort", () => controller.abort(REQUEST_DISPOSED), { once: true });
+  return controller.signal;
+}
+
+// TanStack Query는 reject된 Promise만 실패로 본다. requestJson은 실패를 값으로 돌려주므로 여기서 던진다.
+export function snapshotFrom<T>(result: ApiResult<T>, receivedAt: number): PolledSnapshot<T> {
+  if (!result.ok) throw result.failure;
+  return { success: result, receivedAt };
+}
+
+export function pollDecisionFrom<T>(query: PolledQuery<T>, { data, error }: PolledState<T>): PollDecision | null {
+  const nextPoll = query.nextPoll ?? nextPollFrom;
+  if (error !== null) return nextPoll({ ok: false, failure: error });
+  return data === undefined ? null : nextPoll(data.success);
+}
+
+export function resourceFrom<T>({ data, error }: PolledState<T>): PolledResource<T> {
+  if (data === undefined) return error === null ? PENDING_RESOURCE : { status: "loadingError", failure: error };
+  const latestSuccess = { body: data.success.body, clock: data.success.clock, receivedAt: data.receivedAt };
+  return error === null
+    ? { status: "success", latestSuccess, lifetime: data.success.lifetime }
+    : { status: "refetchError", failure: error, latestSuccess };
+}
+
+export function requestStateFrom(
+  fetching: boolean,
+  focused: boolean,
+  decision: PollDecision | null,
+): PolledRequestState {
+  if (fetching) return "loading";
+  if (!focused) return "stopped";
+  if (decision === null) return "loading";
+  return decision.kind === "again" ? "scheduled" : "stopped";
+}
+
+function optionsOf<T>(query: PolledQuery<T>) {
+  return queryOptions<PolledSnapshot<T>, ApiFailure>({
+    queryKey: query.queryKey,
+    queryFn: async ({ signal }) => snapshotFrom(await query.request(disposableSignalFrom(signal)), Date.now()),
+    refetchInterval: ({ state }) => {
+      const decision = pollDecisionFrom(query, state);
+      return decision?.kind === "again" ? decision.delayMs : false;
+    },
+    retry: false,
+    // 오프라인에서도 요청을 보내고 network 실패를 받는다. 실패 뒤 간격은 pollSchedule이 정한다.
+    networkMode: "always",
+    refetchOnReconnect: true,
+  });
+}
+
+function useFocused(): boolean {
+  return useSyncExternalStore(
+    focusManager.subscribe,
+    () => focusManager.isFocused(),
+    () => true,
+  );
+}
+
+export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
+  const focused = useFocused();
+  // 화면이 숨어 있는 동안에는 요청하지 않는다. 다시 보이면 enabled가 켜지면서 조회한다.
+  const { data, error } = useQuery({ ...optionsOf(query ?? idleQuery<T>()), enabled: query !== null && focused });
+  const key = query === null ? null : hashKey(query.queryKey);
+  // 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
+  const [held, setHeld] = useState<{ key: string; failure: ApiFailure } | null>(null);
+  if (key === null || data !== undefined) {
+    if (held !== null) setHeld(null);
+  } else if (error !== null && (held?.key !== key || held.failure !== error)) {
+    setHeld({ key, failure: error });
+  }
+  const failure = error ?? (held !== null && held.key === key ? held.failure : null);
+  const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);
+  return query === null ? IDLE_RESOURCE : resource;
+}
+
+export function usePolledRequestState<T>(query: PolledQuery<T> | null): PolledRequestState {
+  const client = useQueryClient();
+  const focused = useFocused();
+  const queryKey = query?.queryKey ?? IDLE_QUERY_KEY;
+  const fetching = useIsFetching({ queryKey, exact: true }) > 0;
+  if (query === null) return "idle";
+  const state = client.getQueryState<PolledSnapshot<T>, ApiFailure>(queryKey);
+  const decision = state === undefined ? null : pollDecisionFrom(query, state);
+  return requestStateFrom(fetching, focused, decision);
+}
+
+export function usePolledQuery<T>(query: PolledQuery<T> | null): PolledRequest<T> {
+  return { resource: usePolledResource(query), requestState: usePolledRequestState(query) };
+}
+
+/** 지금 바로 다시 조회한다. query.request가 캐시의 요청 함수와 달라도 이번 조회에는 넘긴 것을 쓴다. */
+export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>): void {
+  void client.fetchQuery({ ...optionsOf(query), staleTime: 0 }).catch(() => undefined);
+}

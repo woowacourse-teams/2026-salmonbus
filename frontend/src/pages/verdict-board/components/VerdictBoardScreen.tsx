@@ -1,4 +1,5 @@
-import { useContext, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useId, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { MapFlowSurfaceContext } from "@/shared/map/mapFlowSurface";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { EventMap } from "@/shared/analytics/events";
@@ -7,9 +8,9 @@ import salmongCrying from "@/shared/assets/images/salmong-logo/salmong-crying.pn
 import { visuallyHidden } from "@/shared/styles/accessibility.css";
 import type { ApiFailure } from "@/shared/api/client";
 import { latestSuccessOf, type PolledResource } from "@/shared/api/polledResource";
-import { fetchRouteWatch } from "@/shared/api/routeForecast.api";
+import { refetchPolledQuery, usePolledRequestState, usePolledResource } from "@/shared/api/polledQuery";
+import { routeWatchQuery } from "@/shared/api/routeForecast.query";
 import type { Board, Direction, DirectionInfo, RouteWatch, Vehicle } from "@/shared/api/routeForecast.types";
-import { usePolledRequest } from "@/shared/api/usePolledRequest";
 import { playHaptic } from "@/shared/haptic/haptic";
 import {
   boardEntryFrom,
@@ -85,25 +86,32 @@ export function VerdictBoardScreen() {
   return <RouteBoard key={routeId} routeId={routeId} />;
 }
 
+// 요청 중인지는 이 컴포넌트만 읽는다. 보드 본문이 읽으면 polling마다 요청을 시작할 때도 다시 렌더링된다.
+function WatchErrorBoard({ routeId, inSheet, onRetry }: { routeId: string; inSheet: boolean; onRetry: () => void }) {
+  const requestState = usePolledRequestState(routeWatchQuery(routeId));
+  const retrying = requestState === "loading";
+  return (
+    <StopBoard
+      status="error"
+      retrying={retrying}
+      autoRetry={requestState === "scheduled"}
+      inSheet={inSheet}
+      onRetry={() => {
+        if (!retrying) onRetry();
+      }}
+    />
+  );
+}
+
 function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
   const shared = useContext(MapFlowSurfaceContext) !== null;
   const [search, setSearch] = useSearchParams();
   const location = useLocation();
   const stationEntry = shared ? stationSheetFrom(location.state) : null;
   const [entry] = useState(() => boardEntryFrom(location.state));
-  const [watchRevision, setWatchRevision] = useState(0);
-  const revalidateWatch = useRef(false);
-  const { resource: watchResource, requestState } = usePolledRequest<RouteWatch>(
-    (id, signal) => {
-      const refresh = revalidateWatch.current;
-      revalidateWatch.current = false;
-      return fetchRouteWatch(id, { signal, ...(refresh && { cache: "no-cache" }) });
-    },
-    routeId,
-    watchRevision,
-  );
+  const queryClient = useQueryClient();
+  const watchResource = usePolledResource(routeWatchQuery(routeId));
   const latestWatch = latestSuccessOf(watchResource);
-  const retrying = requestState === "loading";
   const { vehicles: freshLiveVehicles, expired } = useFreshLiveVehicles(latestWatch);
   const freshness = boardFreshnessOf(watchResource.status, expired);
   const motionDurationMs = liveMotionDurationOf(watchResource);
@@ -133,8 +141,7 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
   }
 
   function refreshWatch() {
-    revalidateWatch.current = true;
-    setWatchRevision((revision) => revision + 1);
+    refetchPolledQuery(queryClient, routeWatchQuery(routeId, { revalidate: true }));
   }
 
   if (state.status === "ready" && screen.kind === "forecast") {
@@ -191,15 +198,7 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
     screen.failure.error.code === "NO_RECENT_OBSERVATION";
   const notice =
     screen.kind === "error" ? (
-      <StopBoard
-        status="error"
-        retrying={retrying}
-        autoRetry={requestState === "scheduled"}
-        inSheet={showObservationSheet}
-        onRetry={() => {
-          if (!retrying) refreshWatch();
-        }}
-      />
+      <WatchErrorBoard routeId={routeId} inSheet={showObservationSheet} onRetry={refreshWatch} />
     ) : (
       <StopBoard status="loading" />
     );

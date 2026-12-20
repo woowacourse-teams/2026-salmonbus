@@ -1,5 +1,5 @@
 import type { PolledResource } from "@/shared/api/polledResource";
-import type { PolledRequestState } from "@/shared/api/usePolledRequest";
+import type { PolledRequestState } from "@/shared/api/polledQuery";
 import { favoriteErrorOf } from "@/shared/utils/favoritePolicy";
 import { useAuth } from "./useAuth";
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { PolledResource } from "@/shared/api/polledResource";
-import type { PolledRequestState } from "@/shared/api/usePolledRequest";
+import type { PolledRequestState } from "@/shared/api/polledQuery";
 import { useFavoritesNotice, type FavoritesNoticeState } from "@/shared/hooks/useFavoritesNotice";
 import * as buttons from "@/shared/styles/button.css";
 import * as formStyles from "@/shared/styles/form.css";

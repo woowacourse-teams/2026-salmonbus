@@ -1,11 +1,12 @@
 import { useEffect, useReducer, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { RetryButton } from "@/shared/components/RetryButton";
 import { Link } from "react-router";
 import { latestSuccessOf, type LatestSuccess } from "@/shared/api/polledResource";
-import { fetchRouteWatch } from "@/shared/api/routeForecast.api";
+import { refetchPolledQuery, usePolledQuery, usePolledResource } from "@/shared/api/polledQuery";
+import { routeWatchQuery } from "@/shared/api/routeForecast.query";
 import type { RouteWatch } from "@/shared/api/routeForecast.types";
 import type { ArrivalTargetVisit } from "@/shared/api/stationArrivals.types";
-import { usePolledRequest } from "@/shared/api/usePolledRequest";
 import { freshStationArrivalsOf, remainingArrivalSeconds } from "@/shared/api/stationArrivalView";
 import { fetchStationDetail } from "@/shared/api/stationMap.api";
 import { nextStationArrivalPollFrom, withStationArrivalClock } from "@/shared/api/stationArrivalsPolling";
@@ -153,10 +154,7 @@ function HomeStopRouteRows({
   sheetSnap: StationSheetEntry;
 }) {
   const needsForecast = routes.some((route) => nextBuses.get(`${routeId}:${route.direction}`)?.vehicleId);
-  const { resource } = usePolledRequest(
-    (id, signal) => fetchRouteWatch(id, { signal }),
-    needsForecast ? routeId : null,
-  );
+  const resource = usePolledResource(needsForecast ? routeWatchQuery(routeId) : null);
   const latest = latestSuccessOf(resource);
   return routes.map((route) => {
     const key = `${routeId}:${route.direction}`;
@@ -177,14 +175,19 @@ function HomeStopRouteRows({
   });
 }
 
+function stationDetailQuery(stopId: string) {
+  return {
+    queryKey: ["stationDetail", stopId],
+    request: async (signal: AbortSignal) => withStationArrivalClock(await fetchStationDetail(stopId, signal)),
+    nextPoll: nextStationArrivalPollFrom,
+  };
+}
+
 function StationDetailRoutes({ stop, sheetSnap }: HomeStopRoutesProps) {
-  const [revision, retry] = useReducer((value: number) => value + 1, 0);
-  const { resource, requestState } = usePolledRequest(
-    async (id, signal) => withStationArrivalClock(await fetchStationDetail(id, signal)),
-    stop.id,
-    revision,
-    nextStationArrivalPollFrom,
-  );
+  const queryClient = useQueryClient();
+  const detailQuery = stationDetailQuery(stop.id);
+  const { resource, requestState } = usePolledQuery(detailQuery);
+  const retry = () => refetchPolledQuery(queryClient, detailQuery);
   const latest = latestSuccessOf(resource);
   const body = latest?.body;
   const now = latest?.clock?.now() ?? Infinity;

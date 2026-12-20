@@ -1,7 +1,8 @@
-import { useReducer, type ReactNode } from "react";
-import { fetchFavoriteGroups } from "@/shared/api/favorites.api";
+import { useCallback, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FAVORITES_QUERY_KEY, favoriteGroupsQuery } from "@/shared/api/favorites.query";
+import { usePolledQuery } from "@/shared/api/polledQuery";
 import { latestSuccessOf } from "@/shared/api/polledResource";
-import { usePolledRequest } from "@/shared/api/usePolledRequest";
 import { useAuth } from "@/shared/hooks/useAuth";
 import { FavoritesContext } from "@/shared/hooks/useFavorites";
 
@@ -12,12 +13,13 @@ interface FavoritesProviderProps {
 export function FavoritesProvider({ children }: FavoritesProviderProps) {
   const { state: auth } = useAuth();
   const memberId = auth.status === "authenticated" ? auth.member.id : null;
-  const [revision, reload] = useReducer((value: number) => value + 1, 0);
-  const { resource, requestState } = usePolledRequest((_, signal) => fetchFavoriteGroups(signal), memberId, revision);
+  const queryClient = useQueryClient();
+  const { resource, requestState } = usePolledQuery(memberId === null ? null : favoriteGroupsQuery(memberId));
+  const reload = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: FAVORITES_QUERY_KEY });
+  }, [queryClient]);
   const groups = latestSuccessOf(resource)?.body.groups ?? [];
   return (
-    <FavoritesContext value={{ auth, memberId, resource, requestState, groups, reload, revision }}>
-      {children}
-    </FavoritesContext>
+    <FavoritesContext value={{ auth, memberId, resource, requestState, groups, reload }}>{children}</FavoritesContext>
   );
 }
