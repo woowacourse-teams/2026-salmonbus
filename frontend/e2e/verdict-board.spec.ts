@@ -237,7 +237,7 @@ test("화면이 숨은 동안에는 연결이 돌아와도 요청하지 않고 �
 async function setVisibility(page: Page, visibility: DocumentVisibilityState) {
   await page.evaluate((state) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   }, visibility);
 }
 

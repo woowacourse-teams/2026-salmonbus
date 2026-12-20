@@ -134,7 +134,7 @@ test("비회원은 즐겨찾기를 요청하지 않고 로그인 후 조회를 �
   await page.clock.fastForward(120_000);
   await page.evaluate(() => {
     window.dispatchEvent(new Event("online"));
-    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
   expect(favorites.requests).toHaveLength(0);
 

@@ -122,7 +122,7 @@ test("정류장 타일 실패를 재시도하고 생성 대기 타일은 화면 
   for (const state of ["hidden", "visible"]) {
     await page.evaluate((visibilityState) => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibilityState });
-      document.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     }, state);
   }
   await expect(page.getByRole("button", { name: "판교역 API 정류장" })).toBeVisible();

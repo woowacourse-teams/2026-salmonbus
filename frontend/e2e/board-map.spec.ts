@@ -456,7 +456,7 @@ test("탭 복귀 후 형상 재확인이 503이면 기존 지도를 유지하고
 
   api.mode.geometry = { status: 503 };
   const revalidation = page.waitForResponse((response) => new URL(response.url()).pathname === apiPaths.geometry);
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
   const response = await revalidation;
   expect(response.status()).toBe(503);
   await response.finished();
