@@ -167,18 +167,22 @@ test("쓰지 않게 된 정류장 타일 요청은 정리 사유를 달아 취�
   });
 
   try {
-    await page.goto("/");
-    await expect.poll(() => heldTiles.length).toBeGreaterThan(1);
     const nav = page.getByRole("navigation", { name: "주요 메뉴", exact: true });
-    await nav.getByRole("link", { name: "마이페이지", exact: true }).click();
-    await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
-
-    await page.evaluate(() => {
-      (window as unknown as StationTileAbortWindow).__stationTileAbortReasons.length = 0;
+    await test.step("홈을 떠나면 진행 중인 타일 요청을 취소한다", async () => {
+      await page.goto("/");
+      await expect.poll(() => heldTiles.length).toBeGreaterThan(1);
+      await nav.getByRole("link", { name: "마이페이지", exact: true }).click();
+      await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
     });
-    unsupportedTileAnswered = false;
-    await nav.getByRole("link", { name: "홈", exact: true }).click();
-    await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
+
+    await test.step("ENDPOINT_NOT_FOUND 응답을 받으면 나머지 타일 요청을 취소한다", async () => {
+      await page.evaluate(() => {
+        (window as unknown as StationTileAbortWindow).__stationTileAbortReasons.length = 0;
+      });
+      unsupportedTileAnswered = false;
+      await nav.getByRole("link", { name: "홈", exact: true }).click();
+      await expect.poll(uniqueAbortReasons).toEqual(["request_disposed"]);
+    });
   } finally {
     for (const route of heldTiles) await route.abort().catch(() => {});
   }
