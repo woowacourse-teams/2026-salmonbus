@@ -1,13 +1,17 @@
 import { describe, expect, it } from "@jest/globals";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { cancellationReasonFrom } from "./cancellation";
 import type { ApiFailure, ApiSuccess } from "./client";
 import {
   disposableSignalFrom,
+  polledQueryOptions,
   pollDecisionFrom,
+  refetchPolledQuery,
   requestStateFrom,
   resourceFrom,
   snapshotFrom,
   type PolledQuery,
+  type PolledSnapshot,
 } from "./polledQuery";
 
 function success(body: string, maxAgeSeconds: number | null = 15): ApiSuccess<string> {
@@ -145,5 +149,82 @@ describe("requestStateFrom", () => {
 
   it("보이는 화면에서 첫 요청을 시작하기 전에는 loading이다", () => {
     expect(requestStateFrom(false, true, null)).toBe("loading");
+  });
+});
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("polledQueryOptions", () => {
+  function observed(query: PolledQuery<string>, active: boolean) {
+    const client = new QueryClient();
+    const observer = new QueryObserver(client, polledQueryOptions(query, active));
+    const unsubscribe = observer.subscribe(() => undefined);
+    return {
+      client,
+      observer,
+      close: () => {
+        unsubscribe();
+        client.clear();
+      },
+    };
+  }
+
+  it("화면이 숨어 있으면 요청하지 않는다", async () => {
+    let requests = 0;
+    const query: PolledQuery<string> = { ...QUERY, request: () => (requests++, Promise.resolve(success("응답"))) };
+    const { close } = observed(query, false);
+    await settled();
+    close();
+
+    expect(requests).toBe(0);
+  });
+
+  it("보이는 화면에서는 요청하고 응답을 캐시에 담는다", async () => {
+    let requests = 0;
+    const query: PolledQuery<string> = { ...QUERY, request: () => (requests++, Promise.resolve(success("응답"))) };
+    const { observer, close } = observed(query, true);
+    await settled();
+    const { data } = observer.getCurrentResult();
+    close();
+
+    expect(requests).toBe(1);
+    expect(data?.success.body).toBe("응답");
+  });
+
+  it("stopIsFinal을 켜면 stop 뒤로는 화면이 보여도 다시 조회하지 않는다", async () => {
+    const failing: PolledQuery<string> = {
+      ...QUERY,
+      request: () => Promise.resolve({ ok: false, failure: NOT_FOUND }),
+    };
+    const enabledAfterStop = async (query: PolledQuery<string>) => {
+      const { client, observer, close } = observed(query, true);
+      await settled();
+      const enabled = observer.options.enabled;
+      const cached = client.getQueryCache().find<PolledSnapshot<string>, ApiFailure>({ queryKey: query.queryKey });
+      const result = typeof enabled === "function" && cached !== undefined ? enabled(cached) : enabled;
+      close();
+      return result;
+    };
+
+    expect(await enabledAfterStop(failing)).toBe(true);
+    expect(await enabledAfterStop({ ...failing, stopIsFinal: true })).toBe(false);
+  });
+
+  it("TanStack Query가 요청을 취소하면 요청 함수는 화면 종료 사유를 받는다", async () => {
+    const client = new QueryClient();
+    let received: AbortSignal | undefined;
+    refetchPolledQuery(client, {
+      ...QUERY,
+      request: (signal) => {
+        received = signal;
+        return new Promise(() => undefined);
+      },
+    });
+    await settled();
+    await client.cancelQueries({ queryKey: QUERY.queryKey });
+    client.clear();
+
+    expect(received?.aborted).toBe(true);
+    expect(cancellationReasonFrom(received?.reason)).toBe("disposed");
   });
 });

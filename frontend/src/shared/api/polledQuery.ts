@@ -97,7 +97,8 @@ function pollDelayFrom<T>(query: PolledQuery<T>, state: PolledState<T>): number 
   return delay;
 }
 
-function optionsOf<T>(query: PolledQuery<T>) {
+/** active가 꺼져 있으면 요청하지 않는다. 화면이 숨어 있거나 조회 대상이 없을 때다. */
+export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean) {
   return queryOptions<PolledSnapshot<T>, ApiFailure>({
     queryKey: query.queryKey,
     queryFn: async ({ signal }) => snapshotFrom(await query.request(disposableSignalFrom(signal)), Date.now()),
@@ -105,7 +106,7 @@ function optionsOf<T>(query: PolledQuery<T>) {
     retry: false,
     // 오프라인에서도 요청을 보내고 network 실패를 받는다. 실패 뒤 간격은 pollSchedule이 정한다.
     networkMode: "always",
-    refetchOnReconnect: true,
+    enabled: ({ state }) => active && !(query.stopIsFinal === true && pollDecisionFrom(query, state)?.kind === "stop"),
   });
 }
 
@@ -119,12 +120,8 @@ function useFocused(): boolean {
 
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
   const focused = useFocused();
-  // 화면이 숨어 있는 동안에는 요청하지 않는다. 다시 보이면 enabled가 켜지면서 조회한다.
-  const { data, error } = useQuery({
-    ...optionsOf(query ?? idleQuery<T>()),
-    enabled: ({ state }) =>
-      query !== null && focused && !(query.stopIsFinal === true && pollDecisionFrom(query, state)?.kind === "stop"),
-  });
+  // 화면이 숨어 있는 동안에는 요청하지 않는다. 다시 보이면 조회한다.
+  const { data, error } = useQuery(polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused));
   const key = query === null ? null : hashKey(query.queryKey);
   // 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
   const [held, setHeld] = useState<{ key: string; failure: ApiFailure } | null>(null);
@@ -155,5 +152,5 @@ export function usePolledQuery<T>(query: PolledQuery<T> | null): PolledRequest<T
 
 /** 지금 바로 다시 조회한다. query.request가 캐시의 요청 함수와 달라도 이번 조회에는 넘긴 것을 쓴다. */
 export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>): void {
-  void client.fetchQuery({ ...optionsOf(query), staleTime: 0 }).catch(() => undefined);
+  void client.fetchQuery({ ...polledQueryOptions(query, true), staleTime: 0 }).catch(() => undefined);
 }
