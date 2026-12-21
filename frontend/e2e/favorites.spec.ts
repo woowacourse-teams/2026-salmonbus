@@ -80,7 +80,10 @@ for (const screen of ["selection", "editor"] as const) {
         await test.step("그룹 목록 갱신 실패에도 미저장 선택과 저장 동작을 유지한다", async () => {
           await choice.uncheck();
           failed = true;
-          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("offline"));
+            window.dispatchEvent(new Event("online"));
+          });
           await expect(dialog.getByText("즐겨찾기를 갱신하지 못했어요.", { exact: true })).toBeVisible();
           await expect(choice).not.toBeChecked();
           await expect(dialog.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
@@ -97,7 +100,10 @@ for (const screen of ["selection", "editor"] as const) {
           const groups = editor.getByRole("list", { name: "그룹 순서", exact: true }).getByRole("listitem");
           await expect(groups.first()).toContainText("통학");
           failed = true;
-          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("offline"));
+            window.dispatchEvent(new Event("online"));
+          });
           await expect(editor.getByRole("alert")).toHaveText("즐겨찾기를 갱신하지 못했어요.");
           await expect(editor.locator("[data-group-drop-zone]")).toBeVisible();
           await expect(editor.getByText(stop.name, { exact: true })).toBeVisible();

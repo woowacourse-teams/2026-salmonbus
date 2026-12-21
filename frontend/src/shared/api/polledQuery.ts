@@ -106,6 +106,8 @@ export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean) {
     retry: false,
     // 오프라인에서도 요청을 보내고 network 실패를 받는다. 실패 뒤 간격은 pollSchedule이 정한다.
     networkMode: "always",
+    // networkMode가 always면 기본값이 꺼져 있어서 켠다. 연결이 끊겼다가 돌아오면 다시 조회한다.
+    refetchOnReconnect: true,
     enabled: ({ state }) => active && !(query.stopIsFinal === true && pollDecisionFrom(query, state)?.kind === "stop"),
   });
 }

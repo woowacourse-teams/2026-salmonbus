@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { cancellationReasonFrom } from "./cancellation";
 import type { ApiFailure, ApiSuccess } from "./client";
 import {
@@ -208,6 +208,37 @@ describe("polledQueryOptions", () => {
 
     expect(await enabledAfterStop(failing)).toBe(true);
     expect(await enabledAfterStop({ ...failing, stopIsFinal: true })).toBe(false);
+  });
+
+  it("다음 조회까지의 간격은 캐시 상태가 바뀔 때만 다시 계산한다", () => {
+    let calls = 0;
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      nextPoll: () => ({ kind: "again", delayMs: 10_000 + 1_000 * calls++ }),
+    };
+    const interval = polledQueryOptions(query, true).refetchInterval as (cached: { state: object }) => number | false;
+    const first = { data: snapshotFrom(success("응답"), 0), error: null };
+    const second = { data: snapshotFrom(success("다음 응답"), 1), error: null };
+
+    expect(interval({ state: first })).toBe(10_000);
+    expect(interval({ state: first })).toBe(10_000);
+    expect(interval({ state: second })).toBe(11_000);
+  });
+
+  it("연결이 끊겼다가 돌아오면 보이는 화면의 조회를 다시 요청한다", async () => {
+    let requests = 0;
+    const query: PolledQuery<string> = { ...QUERY, request: () => (requests++, Promise.resolve(success("응답"))) };
+    const { client, close } = observed(query, true);
+    // QueryClientProvider가 마운트할 때 하는 일이다. 이때부터 QueryClient가 연결 상태를 듣는다.
+    client.mount();
+    await settled();
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await settled();
+    client.unmount();
+    close();
+
+    expect(requests).toBe(2);
   });
 
   it("TanStack Query가 요청을 취소하면 요청 함수는 화면 종료 사유를 받는다", async () => {
