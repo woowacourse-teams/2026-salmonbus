@@ -5,10 +5,34 @@ declare const paletteColorBrand: unique symbol;
 type PaletteColor = string & { readonly [paletteColorBrand]: true };
 
 type BrandedPalette<T> = {
-  readonly [Key in keyof T]: T[Key] extends string
-    ? T[Key] & { readonly [paletteColorBrand]: true }
-    : BrandedPalette<T[Key]>;
+  readonly [Key in keyof T]: T[Key] extends string ? T[Key] & PaletteColor : BrandedPalette<T[Key]>;
 };
+
+const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+interface PaletteGroup {
+  readonly [key: string]: string | PaletteGroup;
+}
+
+function brandPalette<T extends PaletteGroup>(values: T): BrandedPalette<T> {
+  function validateGroup(group: PaletteGroup, pathPrefix: string): void {
+    for (const [key, entry] of Object.entries(group)) {
+      const tokenPath = pathPrefix ? `${pathPrefix}.${key}` : key;
+      if (typeof entry === "string") {
+        if (!HEX_COLOR_PATTERN.test(entry)) {
+          throw new Error(
+            `팔레트 색 값 형식이 올바르지 않습니다(${tokenPath}: "${entry}"). #으로 시작하는 6자리 16진수여야 합니다.`,
+          );
+        }
+        continue;
+      }
+      validateGroup(entry, tokenPath);
+    }
+  }
+
+  validateGroup(values, "");
+  return values as BrandedPalette<T>;
+}
 
 const paletteValues = {
   gray: {
@@ -62,7 +86,7 @@ const paletteValues = {
   },
 } as const;
 
-const palette = paletteValues as BrandedPalette<typeof paletteValues>;
+const palette = brandPalette(paletteValues);
 
 const roleColors = {
   bg: {
