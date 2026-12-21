@@ -4,6 +4,7 @@ import {
   hashKey,
   queryOptions,
   useIsFetching,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -137,6 +138,19 @@ export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResour
   const failure = error ?? (held !== null && held.key === key ? held.failure : null);
   const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);
   return query === null ? IDLE_RESOURCE : resource;
+}
+
+function resourcesFrom(results: readonly PolledState<unknown>[]): PolledResource<unknown>[] {
+  return results.map(({ data, error }) => resourceFrom({ data, error }));
+}
+
+/** 같은 종류의 조회 여러 개를 한 번에 구독한다. 결과의 순서는 queries의 순서와 같다. */
+export function usePolledResources<T>(queries: readonly PolledQuery<T>[]): PolledResource<T>[] {
+  const focused = useFocused();
+  return useQueries({
+    queries: queries.map((query) => polledQueryOptions(query, focused)),
+    combine: resourcesFrom,
+  }) as PolledResource<T>[];
 }
 
 export function usePolledRequestState<T>(query: PolledQuery<T> | null): PolledRequestState {
