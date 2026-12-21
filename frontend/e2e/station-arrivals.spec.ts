@@ -138,8 +138,11 @@ test("도착 조회가 404로 멈춘 정류장을 닫았다가 다시 열면 다
   );
   await openBoard(page);
   const stop = targetStop(page, "UP");
+  const failed = page.waitForResponse((response) => new URL(response.url()).pathname === arrivalsPath);
   await stop.click();
-  await expect.poll(() => requests).toBe(1);
+  await (await failed).finished();
+  await page.clock.runFor(1);
+  expect(requests).toBe(1);
 
   await test.step("펼쳐 둔 동안에는 화면에 돌아와도 다시 요청하지 않는다", async () => {
     await page.evaluate(() => {
@@ -154,4 +157,55 @@ test("도착 조회가 404로 멈춘 정류장을 닫았다가 다시 열면 다
   await expect(stop).toHaveAttribute("aria-expanded", "false");
   await stop.click();
   await expect.poll(() => requests).toBe(2);
+});
+
+test("다른 정류장을 봤다가 돌아오면 응답을 기다리는 동안에도 직전 도착 정보를 먼저 보여 준다", async ({ page }) => {
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === arrivalsPath,
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await openBoard(page);
+  const stop = targetStop(page, "UP");
+  const eta = targetRow(page, "UP").getByText("2분 남음", { exact: true });
+  await stop.click();
+  await expect(eta).toBeVisible();
+
+  const otherStop = page
+    .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+    .getByRole("button", { name: /^상행 정류장 2/ })
+    .and(page.locator("button[aria-expanded]"));
+  await otherStop.click();
+  await expect(otherStop).toHaveAttribute("aria-expanded", "true");
+  await expect(stop).toHaveAttribute("aria-expanded", "false");
+
+  hold = true;
+  await stop.click();
+  await expect.poll(() => held).toBe(1);
+  await expect(eta).toBeVisible();
+  release();
+});
+
+test("연결이 끊겼다가 돌아오면 권장 시각을 기다리지 않고 도착 정보를 다시 조회한다", async ({ page, api }) => {
+  await openBoard(page);
+  await targetStop(page, "UP").click();
+  await expect(targetRow(page, "UP").getByText("2분 남음", { exact: true })).toBeVisible();
+  expect(api.requests.arrivals).toBe(1);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await expect.poll(() => api.requests.arrivals).toBe(2);
 });
