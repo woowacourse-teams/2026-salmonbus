@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { AuthSession, Member } from "@/shared/api/auth.types";
 import type { ApiError, ApiResult } from "@/shared/api/client";
+import type { InAppWithdrawalOutcome } from "@/shared/native-auth/nativeSignIn";
 import { createAuthStore, type AuthServices, type AuthState } from "./authStore";
 
 const MEMBER: Member = { id: "3f2b8c1e-5a47-4d09-9e6b-0c1d2e3f4a5b", nickname: "살몽", provider: "KAKAO" };
@@ -39,6 +40,7 @@ function createFakeServices() {
     updateNickname: jest.fn<AuthServices["updateNickname"]>(),
     logout: jest.fn<AuthServices["logout"]>(),
     withdraw: jest.fn<AuthServices["withdraw"]>(),
+    withdrawAppleInApp: jest.fn<AuthServices["withdrawAppleInApp"]>(),
     unregisterThisDevice: jest.fn<AuthServices["unregisterThisDevice"]>().mockResolvedValue(undefined),
     allowDeviceRegistration: jest.fn<AuthServices["allowDeviceRegistration"]>(),
     registerDeviceIfGranted: jest.fn<AuthServices["registerDeviceIfGranted"]>().mockResolvedValue(undefined),
@@ -102,6 +104,21 @@ describe("세션 조회", () => {
     expect(store.authState()).not.toBe(before);
     expect(store.authState()).toEqual({ status: "authenticated", member: changed });
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("회원인 상태에서 조회가 실패하면 이전과 같은 객체를 돌려주고 구독자를 부르지 않는다", async () => {
+    const services = createFakeServices();
+    services.fetchSession.mockResolvedValueOnce(sessionFor(MEMBER)).mockResolvedValueOnce(TIMED_OUT);
+    const store = createAuthStore(services);
+    await store.reload();
+    const before = store.authState();
+    const listener = jest.fn();
+    store.subscribe(listener);
+
+    await store.reload();
+
+    expect(store.authState()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it("조회 두 개가 겹치면 나중에 보낸 조회의 응답만 반영한다", async () => {
@@ -208,6 +225,72 @@ describe("변경 요청의 결과", () => {
 
     expect(store.authState()).toBe(before);
   });
+});
+
+describe("앱 안 Apple 탈퇴", () => {
+  it("탈퇴보다 먼저 보낸 세션 조회의 응답이 늦게 와도 비회원으로 둔다", async () => {
+    let answerSession: (result: ApiResult<AuthSession>) => void = () => {};
+    const services = createFakeServices();
+    services.fetchSession
+      .mockResolvedValueOnce(sessionFor(MEMBER))
+      .mockReturnValueOnce(new Promise((resolve) => (answerSession = resolve)));
+    services.withdrawAppleInApp.mockResolvedValue("withdrawn");
+    const store = createAuthStore(services);
+    await store.reload();
+    const earlier = store.reload();
+
+    await store.withdrawAppleInApp();
+    answerSession(sessionFor(MEMBER));
+    await earlier;
+
+    expect(store.authState()).toEqual({ status: "anonymous" });
+  });
+
+  it("앱이 답하지 않아도 reload가 세션을 조회한다", async () => {
+    const services = createFakeServices();
+    services.fetchSession.mockResolvedValueOnce(sessionFor(MEMBER)).mockResolvedValueOnce(sessionFor(RENAMED));
+    services.withdrawAppleInApp.mockReturnValue(new Promise<never>(() => {}));
+    const store = createAuthStore(services);
+    await store.reload();
+
+    void store.withdrawAppleInApp();
+    await store.reload();
+
+    expect(store.authState()).toEqual({ status: "authenticated", member: RENAMED });
+  });
+
+  it("앱의 답을 기다리는 동안 세션을 조회했어도 탈퇴하면 비회원이 된다", async () => {
+    let answerApp: (outcome: InAppWithdrawalOutcome) => void = () => {};
+    const services = createFakeServices();
+    services.fetchSession.mockResolvedValue(sessionFor(MEMBER));
+    services.withdrawAppleInApp.mockReturnValue(new Promise((resolve) => (answerApp = resolve)));
+    const store = createAuthStore(services);
+    await store.reload();
+
+    const withdrawing = store.withdrawAppleInApp();
+    await store.reload();
+    answerApp("withdrawn");
+    await withdrawing;
+
+    expect(store.authState()).toEqual({ status: "anonymous" });
+  });
+
+  it.each<Exclude<InAppWithdrawalOutcome, "withdrawn">>(["cancelled", "failed", "unsupported"])(
+    "결과가 %s이면 회원 상태를 그대로 둔다",
+    async (outcome) => {
+      const services = createFakeServices();
+      services.fetchSession.mockResolvedValue(sessionFor(MEMBER));
+      services.withdrawAppleInApp.mockResolvedValue(outcome);
+      const store = createAuthStore(services);
+      await store.reload();
+      const before = store.authState();
+
+      const result = await store.withdrawAppleInApp();
+
+      expect(result).toBe(outcome);
+      expect(store.authState()).toBe(before);
+    },
+  );
 });
 
 describe("로그아웃", () => {
