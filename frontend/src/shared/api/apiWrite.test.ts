@@ -26,7 +26,7 @@ describe("apiWriteOptions", () => {
     const calls: string[] = [];
     const { client, observer } = observed(() => calls.push("onSuccess"));
     await observer.mutate(
-      { operation: () => Promise.resolve(SAVED), label: "saveFavorite" },
+      { operation: () => Promise.resolve(SAVED), kind: "saveFavorite" },
       { onSuccess: () => calls.push("settled:true"), onError: () => calls.push("settled:false") },
     );
     expect(calls).toEqual(["onSuccess", "settled:true"]);
@@ -40,14 +40,14 @@ describe("apiWriteOptions", () => {
     const failed: ApiResult<null> = { ok: false, failure: TIMEOUT };
     await observer
       .mutate(
-        { operation: () => Promise.resolve(failed), label: "deleteGroup" },
+        { operation: () => Promise.resolve(failed), kind: "deleteGroup" },
         { onSuccess: () => calls.push("settled:true"), onError: () => calls.push("settled:false") },
       )
       .catch(() => undefined);
     const result = observer.getCurrentResult();
     expect(calls).toEqual(["settled:false"]);
     expect(result.error).toBe(TIMEOUT);
-    expect(result.variables?.label).toBe("deleteGroup");
+    expect(result.variables?.kind).toBe("deleteGroup");
     client.unmount();
   });
 
@@ -59,7 +59,7 @@ describe("apiWriteOptions", () => {
       finish = resolve;
     });
     const pending = observer.mutate(
-      { operation: () => response, label: "saveFavorite" },
+      { operation: () => response, kind: "saveFavorite" },
       { onSuccess: () => calls.push("settled:true"), onError: () => calls.push("settled:false") },
     );
     unsubscribe();
@@ -79,7 +79,7 @@ describe("apiWriteOptions", () => {
           requested = true;
           return Promise.resolve(SAVED);
         },
-        label: "saveFavorite",
+        kind: "saveFavorite",
       });
     } finally {
       onlineManager.setOnline(true);

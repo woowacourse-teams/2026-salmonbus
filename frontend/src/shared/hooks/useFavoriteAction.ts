@@ -26,7 +26,7 @@ export function useFavoriteAction() {
   ): Promise<boolean> {
     if (write.pending) return Promise.resolve(false);
     return new Promise((resolve) => {
-      write.run({ operation, label: kind }, (ok) => {
+      write.run({ operation, kind }, (ok) => {
         if (resultHaptic) playResultHaptic(ok);
         resolve(ok);
       });
@@ -35,6 +35,6 @@ export function useFavoriteAction() {
   const failure: FavoriteActionFailure | null =
     write.failed === null
       ? null
-      : { operation: write.failed.label, message: favoriteErrorOf(write.failed.failure, write.failed.label) };
+      : { operation: write.failed.kind, message: favoriteErrorOf(write.failed.failure, write.failed.kind) };
   return { run, busy: write.pending, failure, error: failure?.message ?? null, clearError: write.clearFailure };
 }
