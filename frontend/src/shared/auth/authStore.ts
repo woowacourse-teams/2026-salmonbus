@@ -99,12 +99,13 @@ export function createAuthStore(services: AuthServices) {
     return result;
   }
 
+  // 앱이 답하지 않으면 끝나지 않는 요청이다. 기다리는 동안 reload를 막지 않고, 탈퇴가 끝났을 때 먼저 보낸 조회의 응답을 버린다.
   async function withdrawAppleInApp() {
-    mutations += 1;
-    const current = ++revision;
     const outcome = await services.withdrawAppleInApp();
-    mutations -= 1;
-    if (current === revision && outcome === "withdrawn") setState({ status: "anonymous" });
+    if (outcome === "withdrawn") {
+      revision += 1;
+      setState({ status: "anonymous" });
+    }
     return outcome;
   }
 
