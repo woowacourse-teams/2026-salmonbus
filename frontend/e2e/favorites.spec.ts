@@ -176,7 +176,10 @@ test("회원이 탭으로 돌아왔을 때 세션 조회가 실패해도 즐겨�
 
   // 비회원 화면으로 바뀌면 즐겨찾기를 다시 조회하지 않아서, 새로 저장된 정류장이 보이지 않는다.
   favorites.groups[0]!.favorites.push(storedFavorite({ routeId, stopId: second!.stopId, direction: "UP" }, 4));
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
   await expect(cards.getByText(second!.name, { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "내 정류장을 저장해 보세요", exact: true })).toHaveCount(0);
 });
