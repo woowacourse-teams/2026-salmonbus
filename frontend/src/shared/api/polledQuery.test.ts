@@ -7,6 +7,7 @@ import {
   polledQueryOptions,
   pollDecisionFrom,
   refetchPolledQuery,
+  updatePolledBody,
   requestStateFrom,
   resourceFrom,
   snapshotFrom,
@@ -272,5 +273,47 @@ describe("polledQueryOptions", () => {
 
     expect(received?.aborted).toBe(true);
     expect(cancellationReasonFrom(received?.reason)).toBe("disposed");
+  });
+});
+
+describe("updatePolledBody", () => {
+  it("캐시에 있는 응답 본문만 바꾸고 받은 시각은 그대로 둔다", async () => {
+    const client = new QueryClient();
+    refetchPolledQuery(client, QUERY);
+    await settled();
+    const before = client.getQueryData<PolledSnapshot<string>>(QUERY.queryKey);
+
+    updatePolledBody(client, QUERY, (body) => `${body} 수정`);
+
+    const after = client.getQueryData<PolledSnapshot<string>>(QUERY.queryKey);
+    client.clear();
+    expect(after?.success.body).toBe("응답 수정");
+    expect(after?.receivedAt).toBe(before?.receivedAt);
+  });
+
+  it("진행 중이던 조회의 늦은 응답이 바꾼 본문을 덮어쓰지 않는다", async () => {
+    const client = new QueryClient();
+    refetchPolledQuery(client, QUERY);
+    await settled();
+    let respond!: (result: ApiSuccess<string>) => void;
+    refetchPolledQuery(client, {
+      ...QUERY,
+      request: () => new Promise<ApiSuccess<string>>((resolve) => (respond = resolve)),
+    });
+    await settled();
+
+    updatePolledBody(client, QUERY, () => "저장한 값");
+    respond(success("쓰기 전 응답"));
+    await settled();
+
+    const after = client.getQueryData<PolledSnapshot<string>>(QUERY.queryKey);
+    client.clear();
+    expect(after?.success.body).toBe("저장한 값");
+  });
+
+  it("아직 받은 응답이 없으면 아무것도 하지 않는다", () => {
+    const client = new QueryClient();
+    updatePolledBody(client, QUERY, () => "값");
+    expect(client.getQueryData(QUERY.queryKey)).toBeUndefined();
   });
 });
