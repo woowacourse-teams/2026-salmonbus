@@ -8,7 +8,6 @@ export const page = style({
   padding: vars.space[12],
   background: vars.color.bg.page,
   color: vars.color.fg.default,
-  fontFamily: "'Noto Sans KR', sans-serif",
   minHeight: "100%",
 });
 
@@ -116,16 +115,25 @@ export const radiusItem = style([
     flexDirection: "column",
     alignItems: "center",
     gap: vars.space[4],
-    padding: vars.space[6],
+    padding: vars.space[4],
     borderRadius: vars.radius[8],
+    minWidth: 0,
   },
 ]);
 
 export const radiusBox = style({
-  width: 44,
-  height: 24,
+  width: 72,
+  height: 72,
   background: vars.color.bg.neutral,
   border: `1px solid ${vars.color.stroke.focus}`,
 });
 
-export const radiusName = style([label, { color: vars.color.fg.muted }]);
+export const radiusName = style([
+  label,
+  {
+    color: vars.color.fg.muted,
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
+    textAlign: "center",
+  },
+]);

@@ -11,50 +11,69 @@ const roleColorTokens = Object.entries(roleColorGroups).flatMap(([group, tokens]
 
 const spaceTokens = Object.entries(vars.space).map(([step, value]) => ({ label: `space[${step}]`, value }));
 
-const radiusTokens = Object.entries(vars.radius)
-  .filter(([step]) => step === "full" || !Number.isNaN(Number(step)))
-  .map(([step, value]) => ({ label: step, value }));
+const radiusTokens = Object.entries(vars.radius).map(([step, value]) => ({ label: step, value }));
 
-function TokenCatalog() {
-  return (
-    <div className={styles.page}>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>역할 색 토큰</h2>
-        <div className={styles.colorGrid}>
-          {roleColorTokens.map((token) => (
-            <div key={token.label} className={styles.colorRow}>
-              <span className={styles.colorSwatch} style={{ backgroundColor: token.value }} />
-              <span className={styles.tokenLabel}>{token.label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+type TokenSection = "colors" | "space" | "radius";
 
-      <section className={styles.section}>
-        <h2 className={styles.heading}>간격 토큰</h2>
-        <div className={styles.spaceGrid}>
-          {spaceTokens.map((token) => (
-            <div key={token.label} className={styles.spaceRow}>
-              <span className={styles.spaceName}>{token.label}</span>
-              <span className={styles.spaceBar} style={{ width: token.value }} />
-            </div>
-          ))}
-        </div>
-      </section>
+const SECTION_HEADINGS: Record<TokenSection, string> = {
+  colors: "역할 색 토큰",
+  space: "간격 토큰",
+  radius: "모서리 토큰",
+};
 
-      <section className={styles.section}>
-        <h2 className={styles.heading}>모서리 토큰</h2>
-        <div className={styles.radiusGrid}>
-          {radiusTokens.map((token) => (
-            <div key={token.label} className={styles.radiusItem}>
-              <span className={styles.radiusBox} style={{ borderRadius: token.value }} />
-              <span className={styles.radiusName}>{token.label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+interface TokenCatalogProps {
+  section: TokenSection;
+}
+
+function renderSection(section: TokenSection) {
+  switch (section) {
+    case "colors":
+      return (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>{SECTION_HEADINGS.colors}</h2>
+          <div className={styles.colorGrid}>
+            {roleColorTokens.map((token) => (
+              <div key={token.label} className={styles.colorRow}>
+                <span className={styles.colorSwatch} style={{ backgroundColor: token.value }} />
+                <span className={styles.tokenLabel}>{token.label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+    case "space":
+      return (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>{SECTION_HEADINGS.space}</h2>
+          <div className={styles.spaceGrid}>
+            {spaceTokens.map((token) => (
+              <div key={token.label} className={styles.spaceRow}>
+                <span className={styles.spaceName}>{token.label}</span>
+                <span className={styles.spaceBar} style={{ width: token.value }} />
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+    case "radius":
+      return (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>{SECTION_HEADINGS.radius}</h2>
+          <div className={styles.radiusGrid}>
+            {radiusTokens.map((token) => (
+              <div key={token.label} className={styles.radiusItem}>
+                <span className={styles.radiusBox} style={{ borderRadius: token.value }} />
+                <span className={styles.radiusName}>{token.label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+  }
+}
+
+function TokenCatalog({ section }: TokenCatalogProps) {
+  return <div className={styles.page}>{renderSection(section)}</div>;
 }
 
 const meta = {
@@ -64,12 +83,10 @@ const meta = {
   parameters: {
     layout: "fullscreen",
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByRole("heading", { level: 2, name: "역할 색 토큰" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { level: 2, name: "간격 토큰" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { level: 2, name: "모서리 토큰" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 2, name: SECTION_HEADINGS[args.section] })).toBeVisible();
   },
 } satisfies Meta<typeof TokenCatalog>;
 
@@ -77,4 +94,14 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Colors: Story = {
+  args: { section: "colors" },
+};
+
+export const Space: Story = {
+  args: { section: "space" },
+};
+
+export const Radius: Story = {
+  args: { section: "radius" },
+};
