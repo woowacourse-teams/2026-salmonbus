@@ -156,3 +156,9 @@ export function usePolledQuery<T>(query: PolledQuery<T> | null): PolledRequest<T
 export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>): void {
   void client.fetchQuery({ ...polledQueryOptions(query, true), staleTime: 0 }).catch(() => undefined);
 }
+
+/** 화면이 조회를 지금 바로 다시 조회할 때 쓰는 함수를 준다. */
+export function usePolledRefetch(): <T>(query: PolledQuery<T>) => void {
+  const client = useQueryClient();
+  return (query) => refetchPolledQuery(client, query);
+}

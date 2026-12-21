@@ -1,5 +1,4 @@
 import { useContext, useId, useMemo, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { MapFlowSurfaceContext } from "@/shared/map/mapFlowSurface";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { EventMap } from "@/shared/analytics/events";
@@ -8,7 +7,7 @@ import salmongCrying from "@/shared/assets/images/salmong-logo/salmong-crying.pn
 import { visuallyHidden } from "@/shared/styles/accessibility.css";
 import type { ApiFailure } from "@/shared/api/client";
 import { latestSuccessOf, type PolledResource } from "@/shared/api/polledResource";
-import { refetchPolledQuery, usePolledRequestState, usePolledResource } from "@/shared/api/polledQuery";
+import { usePolledRefetch, usePolledRequestState, usePolledResource } from "@/shared/api/polledQuery";
 import { routeWatchQuery } from "@/shared/api/routeForecast.query";
 import type { Board, Direction, DirectionInfo, RouteWatch, Vehicle } from "@/shared/api/routeForecast.types";
 import { playHaptic } from "@/shared/haptic/haptic";
@@ -109,7 +108,7 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
   const location = useLocation();
   const stationEntry = shared ? stationSheetFrom(location.state) : null;
   const [entry] = useState(() => boardEntryFrom(location.state));
-  const queryClient = useQueryClient();
+  const refetch = usePolledRefetch();
   const watchResource = usePolledResource(routeWatchQuery(routeId));
   const latestWatch = latestSuccessOf(watchResource);
   const { vehicles: freshLiveVehicles, expired } = useFreshLiveVehicles(latestWatch);
@@ -141,7 +140,7 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
   }
 
   function refreshWatch() {
-    refetchPolledQuery(queryClient, routeWatchQuery(routeId, { revalidate: true }));
+    refetch(routeWatchQuery(routeId, { revalidate: true }));
   }
 
   if (state.status === "ready" && screen.kind === "forecast") {

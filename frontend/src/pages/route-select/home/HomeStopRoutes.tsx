@@ -1,9 +1,8 @@
 import { useEffect, useReducer, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { RetryButton } from "@/shared/components/RetryButton";
 import { Link } from "react-router";
 import { latestSuccessOf, type LatestSuccess } from "@/shared/api/polledResource";
-import { refetchPolledQuery, usePolledQuery, usePolledResource } from "@/shared/api/polledQuery";
+import { usePolledQuery, usePolledRefetch, usePolledResource } from "@/shared/api/polledQuery";
 import { routeWatchQuery } from "@/shared/api/routeForecast.query";
 import type { RouteWatch } from "@/shared/api/routeForecast.types";
 import type { ArrivalTargetVisit } from "@/shared/api/stationArrivals.types";
@@ -184,10 +183,10 @@ function stationDetailQuery(stopId: string) {
 }
 
 function StationDetailRoutes({ stop, sheetSnap }: HomeStopRoutesProps) {
-  const queryClient = useQueryClient();
+  const refetch = usePolledRefetch();
   const detailQuery = stationDetailQuery(stop.id);
   const { resource, requestState } = usePolledQuery(detailQuery);
-  const retry = () => refetchPolledQuery(queryClient, detailQuery);
+  const retry = () => refetch(detailQuery);
   const latest = latestSuccessOf(resource);
   const body = latest?.body;
   const now = latest?.clock?.now() ?? Infinity;

@@ -32,6 +32,13 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
+          paths: [
+            {
+              name: "@tanstack/react-query",
+              message:
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api/polledQuery를 쓰세요.",
+            },
+          ],
           patterns: [
             {
               group: ["@/pages/**", "@/features/**"],
@@ -45,6 +52,30 @@ export default tseslint.config(
   },
   {
     files: ["src/shared/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@tanstack/react-query",
+              message:
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api/polledQuery를 쓰세요.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@/app/**", "@/pages/**", "@/features/**"],
+              message: "shared/는 app, pages, features에 의존할 수 없습니다.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // 라이브러리를 직접 다루는 곳은 shared/api 하나다.
+    files: ["src/shared/api/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

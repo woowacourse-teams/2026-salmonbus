@@ -1,10 +1,9 @@
 import { createContext, useContext } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { homeFavoritesQuery } from "@/shared/api/favorites.query";
 import type { FavoriteGroup, FavoriteGroups, HomeFavorites } from "@/shared/api/favorites.types";
 import {
-  refetchPolledQuery,
   usePolledQuery,
+  usePolledRefetch,
   type PolledRequest,
   type PolledRequestState,
 } from "@/shared/api/polledQuery";
@@ -34,7 +33,7 @@ export function useHomeFavorites(
   selection: HomeFavoritesSelection | null,
 ): PolledRequest<HomeFavorites> & { retry: () => void } {
   const { memberId } = useFavorites();
-  const queryClient = useQueryClient();
+  const refetch = usePolledRefetch();
   const query =
     memberId === null || selection === null
       ? null
@@ -43,7 +42,7 @@ export function useHomeFavorites(
   return {
     ...request,
     retry: () => {
-      if (query !== null) refetchPolledQuery(queryClient, query);
+      if (query !== null) refetch(query);
     },
   };
 }
