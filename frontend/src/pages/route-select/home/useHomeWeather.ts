@@ -124,7 +124,6 @@ async function fetchHomeWeather(longitude: string, latitude: string, signal: Abo
   }
 }
 
-/** 주기적으로 다시 조회하지 않는다. 위치나 revision이 바뀌면 새 조회다. */
 function homeWeatherQuery(longitude: string, latitude: string, revision: number): PolledQuery<Weather> {
   return {
     queryKey: ["homeWeather", longitude, latitude, revision],

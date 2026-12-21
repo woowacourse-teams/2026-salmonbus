@@ -92,7 +92,6 @@ export function geometryIdentityOf(route: GeometryRoute): string {
   return JSON.stringify([route.id, route.referenceVersionId]);
 }
 
-/** 준비 중이면 1분 뒤 다시 조회한다. 판본 충돌 뒤로는 화면 복귀나 연결 복구에도 다시 조회하지 않는다. */
 export function nextGeometryPollFor(
   route: GeometryRoute,
   result: ApiResult<RouteGeometry>,
@@ -118,7 +117,6 @@ export function boardGeometryQuery(route: GeometryRoute): PolledQuery<RouteGeome
   };
 }
 
-/** 조회 상태가 바뀔 때마다 지도에 넘길 데이터를 다시 정한다. 조회를 멈춘 동안(idle)에는 이전 데이터를 그대로 쓴다. */
 export function mapDataFor(
   previous: LoadedMapData | null,
   route: GeometryRoute,

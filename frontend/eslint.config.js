@@ -74,7 +74,6 @@ export default tseslint.config(
     },
   },
   {
-    // 라이브러리를 직접 다루는 곳은 shared/api 하나다.
     files: ["src/shared/api/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [

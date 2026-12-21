@@ -25,7 +25,6 @@ export function notificationSettingsWith(
   return [...settings.filter((candidate) => !sameFavorite(candidate, change.saved)), change.saved];
 }
 
-/** 주기적으로 다시 조회하지 않는다. 마운트, 화면 복귀, 연결 복구 때 다시 조회한다. */
 function notificationSettingsQuery(memberId: string | null): PolledQuery<NotificationSettings> {
   return {
     queryKey: ["notificationSettings", memberId],

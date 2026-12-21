@@ -6,7 +6,6 @@ import type { HomeStop } from "./homeMapData";
 
 const PENDING_TILE_POLL_DELAY_MS = 15_000;
 
-/** 준비 중인 타일만 15초 뒤 다시 조회한다. 다 받은 타일은 캐시에 있는 동안 다시 조회하지 않는다. */
 function stationTileQuery(tile: string): PolledQuery<StationTileResult> {
   return {
     queryKey: ["stationTile", tile],
@@ -34,7 +33,6 @@ export function useHomeStations(tileKey: string) {
       ? [{ query, failure: resource.failure }]
       : [];
   });
-  // 서버에 정류장 타일 API가 없으면 이 화면에서는 다시 묻지 않는다.
   if (
     !catalogUnavailable &&
     failed.some(({ failure }) => failure.kind === "contract" && failure.error.code === "ENDPOINT_NOT_FOUND")
