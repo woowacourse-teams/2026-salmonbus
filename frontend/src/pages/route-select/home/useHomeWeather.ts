@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import type { ApiResult } from "@/shared/api/client";
+import { usePolledResource, type PolledQuery } from "@/shared/api/polledQuery";
+import { latestSuccessOf } from "@/shared/api/polledResource";
 import { isRecord } from "@/shared/utils/valueGuards";
 import type { Point } from "./homeMapData";
 
@@ -83,53 +86,64 @@ export function weatherCondition({ code, isDay }: Pick<WeatherReading, "code" | 
   return { label: "날씨 정보 확인 중", kind: "unknown" };
 }
 
-export function useHomeWeather(point: Point, revision: number) {
-  const key = `${point[0].toFixed(3)},${point[1].toFixed(3)}:${revision}`;
-  const [state, setState] = useState<{ key: string; lastWeather: Weather | null; error: boolean }>({
-    key: "",
-    lastWeather: null,
-    error: false,
+const WEATHER_TIMEOUT_MS = 10_000;
+
+async function fetchHomeWeather(longitude: string, latitude: string, signal: AbortSignal): Promise<ApiResult<Weather>> {
+  const params = new URLSearchParams({
+    longitude,
+    latitude,
+    current: "temperature_2m,weather_code,is_day",
+    hourly: "temperature_2m,weather_code,is_day,precipitation_probability",
+    timezone: "Asia/Seoul",
+    forecast_days: "2",
   });
-  useEffect(() => {
-    let active = true;
-    const [coordinate] = key.split(":");
-    const [longitude = "", latitude = ""] = (coordinate ?? "").split(",");
-    const params = new URLSearchParams({
-      longitude,
-      latitude,
-      current: "temperature_2m,weather_code,is_day",
-      hourly: "temperature_2m,weather_code,is_day,precipitation_probability",
-      timezone: "Asia/Seoul",
-      forecast_days: "2",
-    });
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
-    void fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", forwardAbort, { once: true });
+  const timeout = window.setTimeout(() => controller.abort(), WEATHER_TIMEOUT_MS);
+  try {
+    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {
       signal: controller.signal,
       credentials: "omit",
       cache: "no-cache",
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error("날씨 조회 실패");
-        return response.json() as Promise<unknown>;
-      })
-      .then((value) => {
-        if (active) setState({ key, lastWeather: weatherFrom(value), error: false });
-      })
-      .catch(() => {
-        if (active) setState((previous) => ({ ...previous, key, error: true }));
-      })
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-      controller.abort();
+    });
+    if (!response.ok) return { ok: false, failure: { kind: "malformed", status: response.status, requestId: null } };
+    return {
+      ok: true,
+      body: weatherFrom(await response.json()),
+      status: response.status,
+      requestId: null,
+      clock: null,
+      lifetime: { noStore: true, maxAgeSeconds: null, ageSeconds: 0 },
     };
-  }, [key]);
-  const loading = state.key !== key;
+  } catch (cause) {
+    return { ok: false, failure: signal.aborted ? { kind: "aborted" } : { kind: "network", cause } };
+  } finally {
+    window.clearTimeout(timeout);
+    signal.removeEventListener("abort", forwardAbort);
+  }
+}
+
+/** 주기적으로 다시 조회하지 않는다. 위치나 revision이 바뀌면 새 조회다. */
+function homeWeatherQuery(longitude: string, latitude: string, revision: number): PolledQuery<Weather> {
   return {
-    weather: loading || state.error ? null : state.lastWeather,
-    backgroundKind: state.lastWeather ? weatherCondition(state.lastWeather).kind : undefined,
+    queryKey: ["homeWeather", longitude, latitude, revision],
+    request: (signal) => fetchHomeWeather(longitude, latitude, signal),
+    nextPoll: () => ({ kind: "stop" }),
+  };
+}
+
+export function useHomeWeather(point: Point, revision: number) {
+  const resource = usePolledResource(homeWeatherQuery(point[0].toFixed(3), point[1].toFixed(3), revision));
+  const current = latestSuccessOf(resource)?.body ?? null;
+  // 위치가 바뀌어 새 날씨를 기다리는 동안에도 배경은 직전 날씨로 그린다.
+  const [lastWeather, setLastWeather] = useState<Weather | null>(null);
+  if (current !== null && current !== lastWeather) setLastWeather(current);
+  const loading = resource.status === "pending";
+  const shown = current ?? lastWeather;
+  return {
+    weather: current,
+    backgroundKind: shown ? weatherCondition(shown).kind : undefined,
     loading,
   };
 }
