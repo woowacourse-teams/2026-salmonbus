@@ -361,9 +361,7 @@ test("운행 시간인데 도는 차량이 없으면 지도와 정류장 목록�
   await expect(page.getByText("현재는 운행시간이 아닙니다", { exact: true })).not.toBeVisible();
 });
 
-test("판정 보드에 다시 들어오면 응답을 기다리는 동안에도 직전 내용을 먼저 보여 준다", async ({ page, api }) => {
-  // 브라우저 HTTP 캐시가 대신 응답하지 않게 해서, 다시 들어올 때 /watch 요청이 실제로 나가게 한다.
-  api.cacheMaxAgeSeconds = 0;
+test("판정 보드에 다시 들어오면 응답을 기다리는 동안에도 직전 내용을 먼저 보여 준다", async ({ page }) => {
   let hold = false;
   let held = 0;
   let release!: () => void;

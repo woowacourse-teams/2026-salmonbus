@@ -1524,8 +1524,6 @@ test("홈에서 노선도 탭을 누르기 시작하면 이동 전에 home-event
 });
 
 test("홈 정류장 안내에서 받은 노선 응답으로 판정보드를 먼저 그린다", async ({ page, api }) => {
-  // 브라우저 HTTP 캐시가 대신 응답하지 않게 해서, 판정보드가 여는 /watch 요청이 실제로 나가게 한다.
-  api.cacheMaxAgeSeconds = 0;
   const stop = {
     id: "20011",
     name: "하행 중앙역",
