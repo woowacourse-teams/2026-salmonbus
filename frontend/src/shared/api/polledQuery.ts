@@ -97,7 +97,16 @@ function pollDelayFrom<T>(query: PolledQuery<T>, state: PolledState<T>): number 
   return delay;
 }
 
-export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean) {
+// 최종 멈춤이 실패라면 이 구독이 시작된 뒤에 난 실패일 때만 막는다.
+// 캐시에 남은 이전 구독의 실패는 정류장을 다시 고르거나 화면에 다시 들어오면 새로 조회한다.
+function stoppedForGood<T>(query: PolledQuery<T>, state: PolledState<T>, newErrors: number): boolean {
+  const decision = pollDecisionFrom(query, state);
+  if (decision?.kind !== "stop" || decision.final !== true) return false;
+  return state.error === null || newErrors > 0;
+}
+
+/** errorsBefore는 구독을 시작할 때 캐시에 이미 쌓여 있던 실패 횟수다. */
+export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean, errorsBefore = 0) {
   return queryOptions<PolledSnapshot<T>, ApiFailure>({
     queryKey: query.queryKey,
     queryFn: async ({ signal }) => snapshotFrom(await query.request(disposableSignalFrom(signal)), Date.now()),
@@ -106,10 +115,7 @@ export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean) {
     networkMode: "always",
     // networkMode가 always면 기본값이 꺼져 있어서 켠다.
     refetchOnReconnect: true,
-    enabled: ({ state }) => {
-      const decision = pollDecisionFrom(query, state);
-      return active && !(decision?.kind === "stop" && decision.final === true);
-    },
+    enabled: ({ state }) => active && !stoppedForGood(query, state, state.errorUpdateCount - errorsBefore),
   });
 }
 
@@ -122,9 +128,16 @@ function useFocused(): boolean {
 }
 
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
+  const client = useQueryClient();
   const focused = useFocused();
-  const { data, error } = useQuery(polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused));
   const key = query === null ? null : hashKey(query.queryKey);
+  const errorsNow = query === null ? 0 : (client.getQueryState(query.queryKey)?.errorUpdateCount ?? 0);
+  const [session, setSession] = useState({ key, errorsBefore: errorsNow });
+  if (session.key !== key) setSession({ key, errorsBefore: errorsNow });
+  const errorsBefore = session.key === key ? session.errorsBefore : errorsNow;
+  const { data, error } = useQuery(
+    polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore),
+  );
   // 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
   const [held, setHeld] = useState<{ key: string; failure: ApiFailure } | null>(null);
   if (key === null || data !== undefined) {
@@ -164,9 +177,17 @@ export function usePolledQuery<T>(query: PolledQuery<T> | null): PolledRequest<T
   return { resource: usePolledResource(query), requestState: usePolledRequestState(query) };
 }
 
-/** query.request가 캐시의 요청 함수와 달라도 이번 조회에는 넘긴 것을 쓴다. */
+/** 진행 중인 요청은 버리고 넘긴 query.request로 지금 다시 조회한다. */
 export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>): void {
-  void client.fetchQuery({ ...polledQueryOptions(query, true), staleTime: 0 }).catch(() => undefined);
+  void client
+    .cancelQueries({ queryKey: query.queryKey, exact: true })
+    .then(() => client.fetchQuery({ ...polledQueryOptions(query, true), staleTime: 0 }))
+    .catch(() => undefined);
+}
+
+/** 키가 queryKey로 시작하는 조회를 모두 다시 받는다. 진행 중인 요청은 쓰기 전의 응답일 수 있어서 먼저 버린다. */
+export function reloadPolledQueries(client: QueryClient, queryKey: QueryKey): void {
+  void client.cancelQueries({ queryKey }).then(() => client.invalidateQueries({ queryKey }));
 }
 
 export function updatePolledBody<T>(client: QueryClient, query: PolledQuery<T>, next: (body: T) => T): void {

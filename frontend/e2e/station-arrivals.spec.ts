@@ -122,3 +122,36 @@ test("최초 수집 중에도 좌석을 유지하고 권장 시각 뒤 시간만
   await expect(targetRow(page, "UP").getByText("2분 남음", { exact: true })).toBeVisible();
   expect(api.requests.arrivals).toBe(2);
 });
+
+test("도착 조회가 404로 멈춘 정류장을 닫았다가 다시 열면 다시 요청한다", async ({ page }) => {
+  let requests = 0;
+  await page.route(
+    (url) => url.pathname === arrivalsPath,
+    (route) => {
+      requests += 1;
+      return route.fulfill({
+        status: 404,
+        json: { code: "ROUTE_NOT_FOUND", message: "ROUTE_NOT_FOUND", requestId: "arrivals-e2e" },
+        headers: { "Cache-Control": "no-store" },
+      });
+    },
+  );
+  await openBoard(page);
+  const stop = targetStop(page, "UP");
+  await stop.click();
+  await expect.poll(() => requests).toBe(1);
+
+  await test.step("펼쳐 둔 동안에는 화면에 돌아와도 다시 요청하지 않는다", async () => {
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await page.clock.fastForward(1_000);
+    expect(requests).toBe(1);
+  });
+
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-expanded", "false");
+  await stop.click();
+  await expect.poll(() => requests).toBe(2);
+});

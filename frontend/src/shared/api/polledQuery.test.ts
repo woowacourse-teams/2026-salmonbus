@@ -7,6 +7,7 @@ import {
   polledQueryOptions,
   pollDecisionFrom,
   refetchPolledQuery,
+  reloadPolledQueries,
   updatePolledBody,
   requestStateFrom,
   resourceFrom,
@@ -226,6 +227,62 @@ describe("polledQueryOptions", () => {
     expect(await enabledAfterStop({ ...failing, nextPoll: () => ({ kind: "stop", final: true }) })).toBe(false);
   });
 
+  it("최종 멈춤 실패가 캐시에 남아 있어도 새로 시작한 구독은 한 번 다시 조회한다", async () => {
+    let requests = 0;
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      request: () => (requests++, Promise.resolve({ ok: false, failure: NOT_FOUND })),
+      nextPoll: () => ({ kind: "stop", final: true }),
+    };
+    const client = new QueryClient();
+    const subscribed = () => {
+      const errorsBefore = client.getQueryState(query.queryKey)?.errorUpdateCount ?? 0;
+      const observer = new QueryObserver(client, polledQueryOptions(query, true, errorsBefore));
+      const leave = observer.subscribe(() => undefined);
+      const enabledNow = () => {
+        const enabled = observer.options.enabled;
+        const cached = client.getQueryCache().find<PolledSnapshot<string>, ApiFailure>({ queryKey: query.queryKey });
+        return typeof enabled === "function" && cached !== undefined ? enabled(cached) : enabled;
+      };
+      return { leave, enabledNow };
+    };
+
+    const first = subscribed();
+    await settled();
+    const enabledAfterFirstFailure = first.enabledNow();
+    first.leave();
+    const second = subscribed();
+    await settled();
+    const enabledAfterSecondFailure = second.enabledNow();
+    second.leave();
+    client.clear();
+
+    expect(requests).toBe(2);
+    expect(enabledAfterFirstFailure).toBe(false);
+    expect(enabledAfterSecondFailure).toBe(false);
+  });
+
+  it("최종 멈춤이 성공이면 새로 시작한 구독도 다시 조회하지 않는다", async () => {
+    let requests = 0;
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      request: () => (requests++, Promise.resolve(success("응답"))),
+      nextPoll: () => ({ kind: "stop", final: true }),
+    };
+    const client = new QueryClient();
+    const first = new QueryObserver(client, polledQueryOptions(query, true));
+    const leave = first.subscribe(() => undefined);
+    await settled();
+    leave();
+    const second = new QueryObserver(client, polledQueryOptions(query, true));
+    const leaveAgain = second.subscribe(() => undefined);
+    await settled();
+    leaveAgain();
+    client.clear();
+
+    expect(requests).toBe(1);
+  });
+
   it("다음 조회까지의 간격은 캐시 상태가 바뀔 때만 다시 계산한다", () => {
     let calls = 0;
     const query: PolledQuery<string> = {
@@ -315,5 +372,69 @@ describe("updatePolledBody", () => {
     const client = new QueryClient();
     updatePolledBody(client, QUERY, () => "값");
     expect(client.getQueryData(QUERY.queryKey)).toBeUndefined();
+  });
+});
+
+describe("refetchPolledQuery", () => {
+  it("같은 키의 요청이 진행 중이어도 그 요청을 버리고 넘긴 요청 함수로 조회한다", async () => {
+    const client = new QueryClient();
+    const called: string[] = [];
+    let respond!: (result: ApiSuccess<string>) => void;
+    const ordinary: PolledQuery<string> = {
+      ...QUERY,
+      request: () => {
+        called.push("ordinary");
+        return new Promise<ApiSuccess<string>>((resolve) => {
+          respond = resolve;
+        });
+      },
+    };
+    const revalidating: PolledQuery<string> = {
+      ...QUERY,
+      request: () => (called.push("revalidating"), Promise.resolve(success("다시 확인한 응답"))),
+    };
+    const observer = new QueryObserver(client, polledQueryOptions(ordinary, true));
+    const leave = observer.subscribe(() => undefined);
+    await settled();
+
+    refetchPolledQuery(client, revalidating);
+    await settled();
+    respond(success("늦게 온 응답"));
+    await settled();
+    const body = client.getQueryData<PolledSnapshot<string>>(QUERY.queryKey)?.success.body;
+    leave();
+    client.clear();
+
+    expect(called).toEqual(["ordinary", "revalidating"]);
+    expect(body).toBe("다시 확인한 응답");
+  });
+});
+
+describe("reloadPolledQueries", () => {
+  it("첫 조회가 진행 중이어도 그 요청을 버리고 다시 조회한다", async () => {
+    const client = new QueryClient();
+    const responses: Array<(result: ApiSuccess<string>) => void> = [];
+    const query: PolledQuery<string> = {
+      queryKey: ["favorites", "home"],
+      request: () =>
+        new Promise<ApiSuccess<string>>((resolve) => {
+          responses.push(resolve);
+        }),
+    };
+    const observer = new QueryObserver(client, polledQueryOptions(query, true));
+    const leave = observer.subscribe(() => undefined);
+    await settled();
+
+    reloadPolledQueries(client, ["favorites"]);
+    await settled();
+    responses[0]?.(success("쓰기 전 응답"));
+    responses[1]?.(success("쓰기 뒤 응답"));
+    await settled();
+    const body = client.getQueryData<PolledSnapshot<string>>(query.queryKey)?.success.body;
+    leave();
+    client.clear();
+
+    expect(responses).toHaveLength(2);
+    expect(body).toBe("쓰기 뒤 응답");
   });
 });
