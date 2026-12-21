@@ -1,11 +1,13 @@
 import { fetchSession, logout, updateNickname, withdraw } from "@/shared/api/auth.api";
 import type { AuthSession, Member } from "@/shared/api/auth.types";
 import type { ApiResult } from "@/shared/api/client";
+import { withdrawAppleInApp, type InAppWithdrawalOutcome } from "@/shared/native-auth/nativeSignIn";
 import {
   allowDeviceRegistration,
   registerDeviceIfGranted,
   unregisterThisDevice,
 } from "@/shared/notification/useNotificationRegistration";
+import { nextAuthState } from "./authStatePolicy";
 
 export type AuthState =
   | { status: "loading" }
@@ -19,6 +21,7 @@ export interface AuthServices {
   updateNickname: (nickname: string) => Promise<ApiResult<Member>>;
   logout: () => Promise<ApiResult<void>>;
   withdraw: () => Promise<ApiResult<void | { startUrl: string }>>;
+  withdrawAppleInApp: () => Promise<InAppWithdrawalOutcome>;
   unregisterThisDevice: () => Promise<void>;
   allowDeviceRegistration: () => void;
   registerDeviceIfGranted: () => Promise<void>;
@@ -56,7 +59,7 @@ export function createAuthStore(services: AuthServices) {
     const current = ++revision;
     const result = await services.fetchSession();
     if (current !== revision) return;
-    setState(stateOf(result));
+    setState(nextAuthState(state, result));
   }
 
   async function changeNickname(nickname: string) {
@@ -96,6 +99,16 @@ export function createAuthStore(services: AuthServices) {
     return result;
   }
 
+  // 앱이 답하지 않으면 끝나지 않는 요청이다. 기다리는 동안 reload를 막지 않고, 탈퇴가 끝났을 때 먼저 보낸 조회의 응답을 버린다.
+  async function withdrawAppleInApp() {
+    const outcome = await services.withdrawAppleInApp();
+    if (outcome === "withdrawn") {
+      revision += 1;
+      setState({ status: "anonymous" });
+    }
+    return outcome;
+  }
+
   function init(windowEvents: EventTarget = window, page: VisibilitySource = document): () => void {
     void reload();
     const onFocus = () => {
@@ -113,7 +126,7 @@ export function createAuthStore(services: AuthServices) {
     };
   }
 
-  return { subscribe, authState, reload, changeNickname, signOut, withdraw, init };
+  return { subscribe, authState, reload, changeNickname, signOut, withdraw, withdrawAppleInApp, init };
 }
 
 export const authStore = createAuthStore({
@@ -121,20 +134,13 @@ export const authStore = createAuthStore({
   updateNickname,
   logout,
   withdraw,
+  withdrawAppleInApp,
   unregisterThisDevice,
   allowDeviceRegistration,
   registerDeviceIfGranted,
 });
 
 export const initAuth = authStore.init;
-
-function stateOf(result: ApiResult<AuthSession>): AuthState {
-  if (result.ok)
-    return result.body.authenticated
-      ? { status: "authenticated", member: result.body.member }
-      : { status: "anonymous" };
-  return { status: "status" in result.failure && result.failure.status === 404 ? "unavailable" : "error" };
-}
 
 function isSameAuthState(a: AuthState, b: AuthState): boolean {
   if (a.status !== b.status) return false;
