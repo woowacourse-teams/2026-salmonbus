@@ -56,8 +56,11 @@ export function stationArrivalsQuery(selection: StationArrivalQuery): PolledQuer
   return {
     queryKey: ["stationArrivals", stationArrivalSelectionKey(selection)],
     request: async (signal) => withStationArrivalClock(await fetchStationArrivals(selection, { signal })),
-    nextPoll: nextStationArrivalPollFrom,
-    stopIsFinal: true,
+    // 멈춘 뒤에는 정류장을 새로 골라야 다시 조회한다.
+    nextPoll: (result) => {
+      const decision = nextStationArrivalPollFrom(result);
+      return decision.kind === "stop" ? { kind: "stop", final: true } : decision;
+    },
   };
 }
 

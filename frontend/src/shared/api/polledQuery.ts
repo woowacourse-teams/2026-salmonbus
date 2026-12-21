@@ -17,9 +17,8 @@ import { IDLE_RESOURCE, PENDING_RESOURCE, type PolledResource } from "./polledRe
 export interface PolledQuery<T> {
   queryKey: QueryKey;
   request: (signal: AbortSignal) => Promise<ApiResult<T>>;
-  nextPoll?: (result: ApiResult<T>) => PollDecision;
-  /** 켜면 nextPoll이 stop을 돌려준 뒤로는 화면 복귀나 연결 복구에도 다시 조회하지 않는다. */
-  stopIsFinal?: boolean;
+  /** 마지막 결과가 실패면 직전 성공을 둘째 인자로 함께 받는다. */
+  nextPoll?: (result: ApiResult<T>, latestSuccess: ApiSuccess<T> | null) => PollDecision;
 }
 
 export type PolledRequestState = "idle" | "loading" | "scheduled" | "stopped";
@@ -61,8 +60,8 @@ export function snapshotFrom<T>(result: ApiResult<T>, receivedAt: number): Polle
 
 export function pollDecisionFrom<T>(query: PolledQuery<T>, { data, error }: PolledState<T>): PollDecision | null {
   const nextPoll = query.nextPoll ?? nextPollFrom;
-  if (error !== null) return nextPoll({ ok: false, failure: error });
-  return data === undefined ? null : nextPoll(data.success);
+  if (error !== null) return nextPoll({ ok: false, failure: error }, data?.success ?? null);
+  return data === undefined ? null : nextPoll(data.success, data.success);
 }
 
 export function resourceFrom<T>({ data, error }: PolledState<T>): PolledResource<T> {
@@ -108,7 +107,10 @@ export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean) {
     networkMode: "always",
     // networkMode가 always면 기본값이 꺼져 있어서 켠다. 연결이 끊겼다가 돌아오면 다시 조회한다.
     refetchOnReconnect: true,
-    enabled: ({ state }) => active && !(query.stopIsFinal === true && pollDecisionFrom(query, state)?.kind === "stop"),
+    enabled: ({ state }) => {
+      const decision = pollDecisionFrom(query, state);
+      return active && !(decision?.kind === "stop" && decision.final === true);
+    },
   });
 }
 

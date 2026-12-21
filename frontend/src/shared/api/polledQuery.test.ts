@@ -91,6 +91,21 @@ describe("pollDecisionFrom", () => {
     expect(pollDecisionFrom(QUERY, { data, error: NOT_FOUND })).toEqual({ kind: "stop" });
   });
 
+  it("마지막 결과가 실패면 조회 규칙에 직전 성공을 함께 넘긴다", () => {
+    const seen: (string | null)[] = [];
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      nextPoll: (_result, latestSuccess) => {
+        seen.push(latestSuccess?.body ?? null);
+        return { kind: "stop" };
+      },
+    };
+    pollDecisionFrom(query, { data: undefined, error: TIMEOUT });
+    pollDecisionFrom(query, { data: snapshotFrom(success("응답"), 0), error: TIMEOUT });
+
+    expect(seen).toEqual([null, "응답"]);
+  });
+
   it("조회마다 정한 규칙이 있으면 그 규칙을 쓴다", () => {
     const stopping: PolledQuery<string> = { ...QUERY, nextPoll: () => ({ kind: "stop" }) };
     const data = snapshotFrom(success("응답", 20), 0);
@@ -191,7 +206,7 @@ describe("polledQueryOptions", () => {
     expect(data?.success.body).toBe("응답");
   });
 
-  it("stopIsFinal을 켜면 stop 뒤로는 화면이 보여도 다시 조회하지 않는다", async () => {
+  it("final이 켜진 stop 뒤로는 화면이 보여도 다시 조회하지 않는다", async () => {
     const failing: PolledQuery<string> = {
       ...QUERY,
       request: () => Promise.resolve({ ok: false, failure: NOT_FOUND }),
@@ -207,7 +222,7 @@ describe("polledQueryOptions", () => {
     };
 
     expect(await enabledAfterStop(failing)).toBe(true);
-    expect(await enabledAfterStop({ ...failing, stopIsFinal: true })).toBe(false);
+    expect(await enabledAfterStop({ ...failing, nextPoll: () => ({ kind: "stop", final: true }) })).toBe(false);
   });
 
   it("다음 조회까지의 간격은 캐시 상태가 바뀔 때만 다시 계산한다", () => {

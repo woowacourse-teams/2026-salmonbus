@@ -1089,7 +1089,10 @@ test("홈 지도에서 정류장의 방면별 도착 시간을 보고 해당 판
   await expect(routeMap.getByRole("status")).toHaveCount(0);
   await expect(page.getByTestId("naver-polyline")).toHaveCount(0);
   api.data.geometry = readyGeometry;
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
   await expect(page.getByTestId("naver-polyline")).toHaveCount(2);
   expect(await canvas?.evaluate((node) => node.isConnected)).toBe(true);
   const list = page.getByRole("region", { name: "판정보드 정류장 목록", exact: true });

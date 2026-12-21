@@ -1,5 +1,8 @@
-import type { ApiError } from "@/shared/api/client";
-import { nextPollFrom } from "@/shared/api/pollSchedule";
+import type { ApiError, ApiResult, ApiSuccess } from "@/shared/api/client";
+import type { PolledQuery } from "@/shared/api/polledQuery";
+import type { PolledResource } from "@/shared/api/polledResource";
+import { nextPollFrom, type PollDecision } from "@/shared/api/pollSchedule";
+import { fetchRouteGeometry } from "@/shared/api/routeGeometry.api";
 import type { RouteGeometry } from "@/shared/api/routeGeometry.types";
 import { routeGeometryMapDataFor } from "./routeGeometryMapData";
 import type { RouteMapData } from "./routeMapModel";
@@ -76,4 +79,74 @@ export function loadedMapDataFrom(
     previous.resource.status === resource.status
     ? { identity, revision, resource: previous.resource, retrying: false }
     : { identity, revision, resource, retrying: false };
+}
+
+const PREPARING_POLL_DELAY_MS = 60_000;
+
+interface GeometryRoute {
+  id: string;
+  referenceVersionId: string;
+}
+
+export function geometryIdentityOf(route: GeometryRoute): string {
+  return JSON.stringify([route.id, route.referenceVersionId]);
+}
+
+/** 준비 중이면 1분 뒤 다시 조회한다. 판본 충돌 뒤로는 화면 복귀나 연결 복구에도 다시 조회하지 않는다. */
+export function nextGeometryPollFor(
+  route: GeometryRoute,
+  result: ApiResult<RouteGeometry>,
+  latestSuccess: ApiSuccess<RouteGeometry> | null,
+): PollDecision {
+  if (result.ok) {
+    return loadedGeometryFor(result.body, route).preparing
+      ? { kind: "again", delayMs: PREPARING_POLL_DELAY_MS }
+      : { kind: "stop" };
+  }
+  const hasReadyMap =
+    latestSuccess !== null && loadedGeometryFor(latestSuccess.body, route).resource.status === "ready";
+  const decision = geometryFailureDecisionFor(result, hasReadyMap);
+  if (decision.kind === "retry") return { kind: "again", delayMs: decision.delayMs };
+  return { kind: "stop", final: decision.kind === "conflict" };
+}
+
+export function boardGeometryQuery(route: GeometryRoute): PolledQuery<RouteGeometry> {
+  return {
+    queryKey: ["routeGeometry", "board", route.id, route.referenceVersionId],
+    request: (signal) => fetchRouteGeometry(route.id, { signal, referenceVersionId: route.referenceVersionId }),
+    nextPoll: (result, latestSuccess) => nextGeometryPollFor(route, result, latestSuccess),
+  };
+}
+
+/** 조회 상태가 바뀔 때마다 지도에 넘길 데이터를 다시 정한다. 조회를 멈춘 동안(idle)에는 이전 데이터를 그대로 쓴다. */
+export function mapDataFor(
+  previous: LoadedMapData | null,
+  route: GeometryRoute,
+  polled: PolledResource<RouteGeometry>,
+): LoadedMapData | null {
+  const identity = geometryIdentityOf(route);
+  const current = previous?.identity === identity ? previous : null;
+  if (polled.status === "idle" || polled.status === "pending") return current;
+  if (polled.status === "success") {
+    return loadedMapDataFrom(current, identity, loadedGeometryFor(polled.latestSuccess.body, route));
+  }
+  const shown =
+    current ??
+    (polled.status === "refetchError"
+      ? loadedMapDataFrom(null, identity, loadedGeometryFor(polled.latestSuccess.body, route))
+      : null);
+  const decision = geometryFailureDecisionFor(
+    { ok: false, failure: polled.failure },
+    shown?.resource.status === "ready",
+  );
+  switch (decision.kind) {
+    case "conflict":
+      return { identity, revision: null, resource: { status: "conflict", data: null }, retrying: false };
+    case "keepReadyMap":
+      return shown;
+    case "retry":
+      return failedMapDataFrom(shown, identity, true);
+    case "stop":
+      return failedMapDataFrom(shown, identity, false);
+  }
 }
