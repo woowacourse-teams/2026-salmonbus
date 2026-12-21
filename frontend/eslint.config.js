@@ -36,7 +36,7 @@ export default tseslint.config(
             {
               name: "@tanstack/react-query",
               message:
-                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api/polledQuery를 쓰세요.",
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api의 polledQuery와 apiWrite를 쓰세요.",
             },
           ],
           patterns: [
@@ -60,7 +60,7 @@ export default tseslint.config(
             {
               name: "@tanstack/react-query",
               message:
-                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api/polledQuery를 쓰세요.",
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api의 polledQuery와 apiWrite를 쓰세요.",
             },
           ],
           patterns: [
