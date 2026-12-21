@@ -157,6 +157,22 @@ export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>
   void client.fetchQuery({ ...polledQueryOptions(query, true), staleTime: 0 }).catch(() => undefined);
 }
 
+/** 캐시에 있는 응답 본문을 바꾼다. 서버에 쓴 결과를 다시 조회하지 않고 화면에 보여 줄 때 쓴다. */
+export function updatePolledBody<T>(client: QueryClient, query: PolledQuery<T>, next: (body: T) => T): void {
+  // 진행 중인 조회가 쓰기 전의 응답으로 이 변경을 덮어쓰지 않게 먼저 취소한다.
+  void client.cancelQueries({ queryKey: query.queryKey, exact: true });
+  client.setQueryData<PolledSnapshot<T>>(query.queryKey, (snapshot) =>
+    snapshot === undefined
+      ? snapshot
+      : { ...snapshot, success: { ...snapshot.success, body: next(snapshot.success.body) } },
+  );
+}
+
+export function usePolledBodyUpdate(): <T>(query: PolledQuery<T>, next: (body: T) => T) => void {
+  const client = useQueryClient();
+  return (query, next) => updatePolledBody(client, query, next);
+}
+
 /** 화면이 조회를 지금 바로 다시 조회할 때 쓰는 함수를 준다. */
 export function usePolledRefetch(): <T>(query: PolledQuery<T>) => void {
   const client = useQueryClient();
