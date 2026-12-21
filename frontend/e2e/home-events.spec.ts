@@ -1522,3 +1522,62 @@ test("홈에서 노선도 탭을 누르기 시작하면 이동 전에 home-event
   await expectRouteNetwork(page);
   expect(feedRequests).toHaveLength(1);
 });
+
+test("홈 정류장 안내에서 받은 노선 응답으로 판정보드를 먼저 그린다", async ({ page, api }) => {
+  // 브라우저 HTTP 캐시가 대신 응답하지 않게 해서, 판정보드가 여는 /watch 요청이 실제로 나가게 한다.
+  api.cacheMaxAgeSeconds = 0;
+  const stop = {
+    id: "20011",
+    name: "하행 중앙역",
+    point: pangyoPoint,
+    routes: [{ routeId, routeName: "3330", terminalName: "테스트 기점", direction: "DOWN" }],
+  };
+  api.data.arrivals = createStationArrivalsData(
+    new URL(`http://localhost/api/v2/stations/20011/arrivals?routeId=${routeId}&referenceVersionId=1&stopSequence=23`),
+    Date.parse(observedAt),
+    [
+      {
+        vehicleId: "bus-3",
+        remainingStops: 2,
+        forecast: { status: "AVAILABLE", seatAvailableProbability: 0.8, expectedSeats: 5 },
+      },
+    ],
+  );
+  await page.route("**/assets/home-events.json", (route) =>
+    route.fulfill({ json: { generatedAt: observedAt, events: [], stops: [stop], routePaths: [] } }),
+  );
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === apiPaths.watch,
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "하행 중앙역 정류장", exact: true }).click();
+  const routeLink = page
+    .getByRole("region", { name: "정류장 노선 안내", exact: true })
+    .getByRole("link", { name: /^3330/ });
+  await expect(routeLink.getByText("탑승 확률 높음", { exact: true })).toBeVisible();
+  expect(api.requests.watch).toBeGreaterThan(0);
+
+  hold = true;
+  await routeLink.click();
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await expect(
+    page
+      .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+      .locator("li[data-stop-sequence='23'] button[aria-expanded]"),
+  ).toBeVisible();
+  release();
+});
