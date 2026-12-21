@@ -193,3 +193,46 @@ jobs:
             --filter="${E2E_FILTER:-}" \
             --output "$GITHUB_STEP_SUMMARY" \
             "$@"
+
+  frontend-story-visual:
+    needs: playwright-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+      options: --user 1001 --ipc=host
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v1
+        with:
+          version: 11.20.0
+          runtime: node@24
+          cache: true
+          cache-dependency-path: frontend/pnpm-lock.yaml
+          package-json-file: frontend/package.json
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run story visual regression tests
+        run: pnpm exec playwright test --config playwright.stories.config.ts
+
+      - name: Upload story visual diff artifacts
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-visual-results
+          path: frontend/test-results/stories-playwright/
+          retention-days: 7
+          if-no-files-found: ignore

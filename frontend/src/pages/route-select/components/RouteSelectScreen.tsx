@@ -2,7 +2,6 @@ import { useCallback, useMemo, useReducer, useRef, useState, type MouseEvent } f
 import { matchPath, useLocation, useOutlet } from "react-router";
 import { Brand } from "@/shared/components/Brand";
 import { BottomNavigation } from "@/shared/components/BottomNavigation";
-import type { Direction } from "@/shared/api/routeForecast.types";
 import type { FavoriteGroup, HomeFavorites } from "@/shared/api/favorites.types";
 import type { PolledRequest } from "@/shared/api/usePolledRequest";
 import type { BoardSheetDirection } from "@/shared/bottom-sheet/boardSheetPolicy";
@@ -13,6 +12,7 @@ import { Notice } from "@/shared/components/Notice";
 import { RetryButton } from "@/shared/components/RetryButton";
 import { paths } from "@/shared/routing/paths";
 import { useNavigateKeepingFocus } from "@/shared/routing/focusKeepingNavigation";
+import type { BottomTabId } from "@/shared/routing/bottomTabs";
 import { routeSearchStateFor } from "@/shared/routing/routeSearchEntry";
 import { SEARCH_ENTRY_LABEL, SEARCH_ENTRY_PROMPT } from "../routeSelectCopy";
 import { RouteNetworkTitle } from "../RouteNetworkPage";
@@ -22,7 +22,9 @@ import { HomeMap } from "../home/HomeMap";
 import { NativeHomeMap } from "../home/NativeHomeMap";
 import { HomeStopRoutes } from "../home/HomeStopRoutes";
 import { HomeOverview } from "../home/HomeOverview";
+import { favoriteMapRoutesOf } from "../home/favoriteMapRoutes";
 import { DEFAULT_LOCATION, distanceMeters, type HomeStop, type Point } from "../home/homeMapData";
+import { homeMapFeed } from "../home/homeMapFeed";
 import { useHomeMapData } from "../home/useHomeMapData";
 import { useHomeStations } from "../home/useHomeStations";
 import * as homeStyles from "../home/HomeScreen.css";
@@ -61,6 +63,10 @@ interface FavoriteMapTransition {
 }
 
 const INITIAL_TAB_SHEET: TabSheetState = { snap: "summary", direction: "larger" };
+
+function prefetchTabData(tab: BottomTabId) {
+  if (tab === "route-map") homeMapFeed.prefetch();
+}
 
 export function RouteSelectScreen({
   favoriteSelection,
@@ -124,15 +130,10 @@ export function RouteSelectScreen({
     summary,
     retrySummary,
   } satisfies FavoriteGroupContext);
-  const favoriteRoutes = useMemo(() => {
-    const directions = new Map<string, Direction>();
-    if (isFavorites && memberId && mapGroup) {
-      for (const { routeId, direction } of mapGroup.favorites) {
-        if (!directions.has(routeId)) directions.set(routeId, direction);
-      }
-    }
-    return directions;
-  }, [mapGroup, isFavorites, memberId]);
+  const favoriteRoutes = useMemo(
+    () => favoriteMapRoutesOf(isFavorites && memberId && mapGroup ? mapGroup.favorites : []),
+    [mapGroup, isFavorites, memberId],
+  );
   const tabSheet = currentSheet?.tab ?? INITIAL_TAB_SHEET;
   const snap = currentSheet?.station?.snap ?? tabSheet.snap;
   const [cameraTarget, setCameraTarget] = useState<Point>(DEFAULT_LOCATION);
@@ -146,12 +147,14 @@ export function RouteSelectScreen({
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [stationTileKey, setStationTileKey] = useState("");
-  const { stops: fallbackStops, routePaths } = useHomeMapData();
   const {
-    stops,
+    stops: stationStops,
+    catalogUnavailable,
     hasError: stationTilesFailed,
     retry: retryStationTiles,
-  } = useHomeStations(showStops ? stationTileKey : "", fallbackStops);
+  } = useHomeStations(showStops ? stationTileKey : "");
+  const { stops: fallbackStops, routePaths } = useHomeMapData(isRouteMap || catalogUnavailable);
+  const stops = catalogUnavailable ? fallbackStops : stationStops;
   const sheetLabel = selectedStop
     ? "정류장 노선 안내"
     : isRouteMap
@@ -370,7 +373,11 @@ export function RouteSelectScreen({
         </NativeMapFlowContext>
       )}
       {!overlayOpen && !selectedStop && (
-        <BottomNavigation ref={navigationRef} onActiveTabPress={() => sheetControlsRef.current?.stepHeight()} />
+        <BottomNavigation
+          ref={navigationRef}
+          onActiveTabPress={() => sheetControlsRef.current?.stepHeight()}
+          onTabIntent={prefetchTabData}
+        />
       )}
       {typeof notice === "string" && <Notice key={location.key} message={notice} />}
       {isHome && <WhatsNewOnEntry />}

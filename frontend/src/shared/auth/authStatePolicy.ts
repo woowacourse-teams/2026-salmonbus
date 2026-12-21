@@ -1,6 +1,6 @@
 import type { AuthSession } from "@/shared/api/auth.types";
 import type { ApiResult } from "@/shared/api/client";
-import type { AuthState } from "@/shared/hooks/useAuth";
+import type { AuthState } from "./authStore";
 
 export function nextAuthState(previous: AuthState, result: ApiResult<AuthSession>): AuthState {
   if (result.ok)

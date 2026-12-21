@@ -1,6 +1,8 @@
 pnpm-lock.yaml
 .impeccable
 playwright-report/
+storybook-static/
 test-results/
+visual-results/
 src/pages/privacy/editions/
 src/pages/route-select/home/data/adminAreaTiles

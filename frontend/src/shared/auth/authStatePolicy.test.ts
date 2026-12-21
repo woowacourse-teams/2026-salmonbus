@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@jest/globals";
 import type { AuthSession, Member } from "@/shared/api/auth.types";
 import type { ApiFailure, ApiResult } from "@/shared/api/client";
-import type { AuthState } from "@/shared/hooks/useAuth";
 import { nextAuthState } from "./authStatePolicy";
+import type { AuthState } from "./authStore";
 
 const member: Member = { id: "member-1", nickname: "살몽", provider: "KAKAO" };
 const signedIn: AuthState = { status: "authenticated", member };
