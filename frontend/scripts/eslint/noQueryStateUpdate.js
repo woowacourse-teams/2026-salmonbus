@@ -5,11 +5,45 @@ function propertyName(property) {
   return property.key.type === "Identifier" ? property.key.name : property.key.value;
 }
 
-function reactImport(source, identifier) {
+function variableOf(source, identifier) {
   if (identifier.type !== "Identifier") return;
   const reference = source.getScope(identifier).references.find((ref) => ref.identifier === identifier);
-  const def = reference?.resolved?.defs[0];
+  return reference?.resolved;
+}
+
+function reactImport(source, identifier) {
+  const def = variableOf(source, identifier)?.defs[0];
   if (def?.type === "ImportBinding" && def.parent.source.value === "react") return def.node;
+}
+
+function requestFunctionOf(source, value) {
+  // 조회 객체에 직접 넘긴 함수의 선언까지만 확인한다.
+  let fn = value;
+  if (value.type === "Identifier") {
+    const variable = variableOf(source, value);
+    const def = variable?.defs[0];
+    if (def?.type === "FunctionName" && def.node.type === "FunctionDeclaration") {
+      return variable.references.some((ref) => ref.isWrite()) ? undefined : def.node;
+    }
+    if (def?.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== "Identifier") return;
+    fn = def.node.init;
+  }
+  if (fn?.type === "ArrowFunctionExpression" || fn?.type === "FunctionExpression") return fn;
+}
+
+function isUpdaterCall(identifier) {
+  const call = identifier.parent;
+  if (call.type !== "CallExpression") return false;
+  const { callee } = call;
+  if (callee === identifier) return true;
+
+  // then의 첫 두 인자는 각각 성공과 실패 시 호출되는 콜백이다.
+  return (
+    callee.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.property.name === "then" &&
+    (call.arguments[0] === identifier || call.arguments[1] === identifier)
+  );
 }
 
 function isStateUpdater(source, variable) {
@@ -39,6 +73,7 @@ export default {
   },
   create(context) {
     const source = context.sourceCode;
+    const reported = new Set();
     return {
       ObjectExpression(node) {
         if (!node.properties.some((property) => propertyName(property) === "queryKey")) return;
@@ -46,14 +81,14 @@ export default {
         for (const property of node.properties) {
           const name = propertyName(property);
           if (name !== "request" && name !== "queryFn") continue;
-          const fn = property.value;
-          if (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression") continue;
+          const fn = requestFunctionOf(source, property.value);
+          if (!fn) continue;
 
           // 조회 함수 밖에서 선언한 변수만 살펴보면 내부 매개변수가 같은 이름을 써도 구별할 수 있다.
           for (const { identifier, resolved } of source.getScope(fn).through) {
-            const call = identifier.parent;
-            if (call.type !== "CallExpression" || call.callee !== identifier) continue;
+            if (reported.has(identifier) || !isUpdaterCall(identifier)) continue;
             if (!isStateUpdater(source, resolved)) continue;
+            reported.add(identifier);
             context.report({ node: identifier, messageId: "stateUpdate", data: { name: identifier.name } });
           }
         }
