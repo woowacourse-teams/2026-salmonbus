@@ -4,6 +4,7 @@ import type {
   NotificationSettingChange,
   NotificationSettings,
 } from "@/shared/api/notifications.types";
+import { memberQueryKey } from "@/shared/api/memberQueryKey";
 import { usePolledBodyUpdate, usePolledResource, type PolledQuery } from "@/shared/api/polledQuery";
 import { latestSuccessOf } from "@/shared/api/polledResource";
 import { sameFavorite } from "@/shared/utils/favoritePolicy";
@@ -27,7 +28,7 @@ export function notificationSettingsWith(
 
 function notificationSettingsQuery(memberId: string | null): PolledQuery<NotificationSettings> {
   return {
-    queryKey: ["notificationSettings", memberId],
+    queryKey: memberQueryKey(memberId, "notificationSettings"),
     request: (signal) => fetchNotificationSettings(signal),
     nextPoll: () => ({ kind: "stop" }),
   };

@@ -714,3 +714,65 @@ test("판정 보드에서 해제한 즐겨찾기는 탭으로 돌아와 응답�
     release();
   }
 });
+
+test("다른 탭에서 계정을 바꿨다가 되돌려도 다른 계정의 즐겨찾기가 보이지 않는다", async ({
+  page,
+  auth,
+  favorites,
+  api,
+}) => {
+  const [mine, theirs] = api.data.watch.stops.filter((stop) => stop.direction === "UP" && stop.boardingAllowed);
+  const groupsWith = (id: string, stopId: string) => [
+    { id, name: "즐겨찾기", favorites: [storedFavorite({ routeId, stopId, direction: "UP" })] },
+  ];
+  const me = auth.member!;
+  const myGroups = groupsWith(defaultGroupId, mine!.stopId);
+  const theirGroups = groupsWith(secondGroupId, theirs!.stopId);
+  let favoritesHeld: Promise<void> | null = null;
+  let sessionHeld: Promise<void> | null = null;
+  let groupRequests = 0;
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites" || url.pathname === "/api/me/favorite-groups",
+    async (route) => {
+      if (new URL(route.request().url()).pathname.endsWith("-groups")) groupRequests += 1;
+      await favoritesHeld;
+      await route.fallback();
+    },
+  );
+  await page.route("**/api/auth/session", async (route) => {
+    await sessionHeld;
+    await route.fallback();
+  });
+  const returnToTab = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+
+  favorites.groups = myGroups;
+  await page.goto("/favorites");
+  const cards = page.getByRole("tabpanel");
+  await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
+
+  // 쿠키의 계정은 바뀌었는데 화면이 아직 이전 계정으로 아는 동안 즐겨찾기 응답이 먼저 온다.
+  let releaseSession!: () => void;
+  sessionHeld = new Promise((resolve) => (releaseSession = resolve));
+  auth.member = { ...me, id: "00000000-0000-4000-8000-000000000002" };
+  favorites.groups = theirGroups;
+  await returnToTab();
+  await expect(cards.getByText(theirs!.name, { exact: true })).toBeVisible();
+  releaseSession();
+  sessionHeld = null;
+  await expect.poll(() => groupRequests).toBe(3);
+  await expect(cards.getByText(theirs!.name, { exact: true })).toBeVisible();
+
+  let releaseFavorites!: () => void;
+  favoritesHeld = new Promise((resolve) => (releaseFavorites = resolve));
+  auth.member = me;
+  favorites.groups = myGroups;
+  try {
+    await returnToTab();
+    await expect.poll(() => groupRequests).toBe(5);
+    await expect(cards.getByText(theirs!.name, { exact: true })).toHaveCount(0);
+  } finally {
+    releaseFavorites();
+  }
+  await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
+});
