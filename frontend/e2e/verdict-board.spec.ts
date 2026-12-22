@@ -431,7 +431,6 @@ test("만료된 응답으로 다시 들어오면 새 응답을 기다리는 동�
   try {
     await page.evaluate(() => history.back());
     await expect.poll(() => held).toBeGreaterThan(0);
-    await page.clock.runFor(1);
     await expect(targetStop(page, "UP")).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "불러오는 중이에요" })).toBeVisible();
     await expect(page.getByText(/새 정보를 불러오지 못했어요/)).toHaveCount(0);

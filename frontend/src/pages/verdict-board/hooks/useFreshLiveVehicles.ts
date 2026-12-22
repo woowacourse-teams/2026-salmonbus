@@ -13,28 +13,36 @@ export function expiredAtReceiptOf(latestSuccess: LatestSuccess<RouteWatch>): bo
   return Number.isNaN(staleAtMillis) || staleAtMillis <= referenceAtReceipt;
 }
 
+function observationKeyOf({ route, staleAt }: RouteWatch): string {
+  return JSON.stringify([route.id, route.referenceVersionId, staleAt]);
+}
+
+function remainingFreshMsOf({ body, clock }: LatestSuccess<RouteWatch>): number {
+  const staleAtMillis = Date.parse(body.staleAt);
+  return Number.isNaN(staleAtMillis) ? 0 : Math.max(0, staleAtMillis - (clock?.now() ?? Date.now()));
+}
+
 export function useFreshLiveVehicles(latestSuccess: LatestSuccess<RouteWatch> | null): {
   vehicles: readonly Vehicle[];
   expired: boolean;
 } {
-  const watch = latestSuccess?.body ?? null;
-  const staleAtMillis = watch === null ? null : Date.parse(watch.staleAt);
-  const serverClock = latestSuccess?.clock ?? null;
-  const observationKey =
-    watch === null ? null : JSON.stringify([watch.route.id, watch.route.referenceVersionId, watch.staleAt]);
-  const [expiredObservationKey, setExpiredObservationKey] = useState<string | null>(null);
+  const observationKey = latestSuccess === null ? null : observationKeyOf(latestSuccess.body);
+  // 캐시에서 꺼낸 응답은 이미 만료됐을 수 있다. 타이머를 기다리면 첫 화면에 만료된 예보가 보인다.
+  const [expiredObservationKey, setExpiredObservationKey] = useState(() =>
+    latestSuccess !== null && remainingFreshMsOf(latestSuccess) === 0 ? observationKey : null,
+  );
 
   useEffect(() => {
-    if (observationKey === null || staleAtMillis === null) return;
-
-    const referenceNow = serverClock?.now() ?? Date.now();
-    const expiresInMs = Number.isNaN(staleAtMillis) ? 0 : Math.max(0, staleAtMillis - referenceNow);
-    const expiryTimer = window.setTimeout(() => setExpiredObservationKey(observationKey), expiresInMs);
+    if (latestSuccess === null) return;
+    const expiryTimer = window.setTimeout(
+      () => setExpiredObservationKey(observationKeyOf(latestSuccess.body)),
+      remainingFreshMsOf(latestSuccess),
+    );
 
     return () => window.clearTimeout(expiryTimer);
-  }, [observationKey, serverClock, staleAtMillis]);
+  }, [latestSuccess]);
 
-  if (latestSuccess === null || staleAtMillis === null) {
+  if (latestSuccess === null) {
     return { vehicles: NO_VEHICLES, expired: false };
   }
 
