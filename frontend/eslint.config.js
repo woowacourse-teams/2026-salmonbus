@@ -28,9 +28,10 @@ export default tseslint.config(
       salmonbus: { rules: { "no-query-state-update": noQueryStateUpdate } },
     },
     rules: {
-      "salmonbus/no-query-state-update": "warn",
+      "salmonbus/no-query-state-update": "error",
     },
     languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: globals.browser,
     },
   },
