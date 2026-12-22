@@ -6,6 +6,8 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import prettierConfig from "eslint-config-prettier";
 
+import noQueryStateUpdate from "./scripts/eslint/noQueryStateUpdate.js";
+
 export default tseslint.config(
   {
     ignores: ["dist/", "node_modules/", "playwright-report/", "storybook-static/", "test-results/", "visual-results/"],
@@ -22,6 +24,12 @@ export default tseslint.config(
   },
   {
     files: ["src/**/*.{ts,tsx}"],
+    plugins: {
+      salmonbus: { rules: { "no-query-state-update": noQueryStateUpdate } },
+    },
+    rules: {
+      "salmonbus/no-query-state-update": "warn",
+    },
     languageOptions: {
       globals: globals.browser,
     },
