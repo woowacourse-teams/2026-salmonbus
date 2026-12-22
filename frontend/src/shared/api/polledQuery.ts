@@ -224,17 +224,27 @@ function usePollSession<T>(query: PolledQuery<T> | null, key: string | null, foc
 }
 
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
+  return usePolledResourceWithMeta(query).resource;
+}
+
+/** 이번 구독에서 조회가 끝났는지 함께 알려 준다. 실패도 포함하므로 성공 여부는 resource.status로 확인한다. */
+export function usePolledResourceWithMeta<T>(query: PolledQuery<T> | null): {
+  resource: PolledResource<T>;
+  isFetchedAfterMount: boolean;
+} {
   const focused = useFocused();
   const key = query === null ? null : hashKey(query.queryKey);
   const { errorsBefore, outdated } = usePollSession(query, key, focused);
-  const { data: cached, error } = useQuery(
-    polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore),
-  );
+  const {
+    data: cached,
+    error,
+    isFetchedAfterMount,
+  } = useQuery(polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore));
   const data = cached === outdated ? undefined : cached;
   const held = useHeldFailures(key === null ? [] : [key], [{ data, error }]);
   const failure = error ?? (key === null ? null : (held.get(key) ?? null));
   const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);
-  return query === null ? IDLE_RESOURCE : resource;
+  return query === null ? { resource: IDLE_RESOURCE, isFetchedAfterMount: false } : { resource, isFetchedAfterMount };
 }
 
 function statesFrom(results: readonly PolledState<unknown>[]): PolledState<unknown>[] {
