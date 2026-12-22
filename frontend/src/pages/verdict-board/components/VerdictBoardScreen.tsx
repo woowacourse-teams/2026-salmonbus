@@ -31,7 +31,7 @@ import {
   type BoardScreen,
 } from "./displayPolicy";
 import { liveVehicleViewsFor } from "./liveVehiclePolicy";
-import { liveMotionDurationOf, useFreshLiveVehicles } from "../hooks/useFreshLiveVehicles";
+import { expiredAtReceiptOf, liveMotionDurationOf, useFreshLiveVehicles } from "../hooks/useFreshLiveVehicles";
 import { createLiveVehicleMotionStore, useLiveVehicleMotion } from "../hooks/useLiveVehicleMotion";
 import { useActionGuidance } from "../hooks/useActionGuidance";
 import { useStationArrivals } from "@/shared/hooks/useStationArrivals";
@@ -113,6 +113,8 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
   const latestWatch = latestSuccessOf(watchResource);
   const { vehicles: freshLiveVehicles, expired } = useFreshLiveVehicles(latestWatch);
   const freshness = boardFreshnessOf(watchResource.status, expired);
+  // 받을 때는 유효했던 응답이 실패 없이 만료됐다면 다음 응답을 기다리는 중이다.
+  const awaitingRefresh = watchResource.status === "success" && !expiredAtReceiptOf(watchResource.latestSuccess);
   const motionDurationMs = liveMotionDurationOf(watchResource);
   const [preferredDirection, setPreferredDirection] = useState<Direction | null>(() =>
     search.get("direction") === "UP" ? "UP" : search.get("direction") === "DOWN" ? "DOWN" : null,
@@ -155,7 +157,7 @@ function RouteBoard({ routeId }: { routeId: Board["route"]["id"] }) {
         liveVehicles={freshLiveVehicles}
         liveMotionDurationMs={motionDurationMs}
         freshness={freshness}
-        notice={boardNoticeFor(serviceState, freshness, state.watch.observedAt)}
+        notice={boardNoticeFor(serviceState, freshness, state.watch.observedAt, awaitingRefresh)}
         onDirectionChange={selectDirection}
         onStopExpand={trackStopExpanded}
         onGeometryConflict={refreshWatch}

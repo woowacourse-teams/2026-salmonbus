@@ -352,7 +352,14 @@ export function RouteSelectScreen({
               <HomeStopRoutes stop={selectedStop} sheetSnap={snap === "collapsed" ? "detail" : snap} />
             ) : isHome ? (
               snap !== "collapsed" && (
-                <HomeOverview point={weatherPoint} stops={stops} onRefresh={() => setWeatherPoint(mapCenter.current)} />
+                <HomeOverview
+                  point={weatherPoint}
+                  stops={stops}
+                  onRefresh={() => {
+                    setWeatherPoint(mapCenter.current);
+                    return mapCenter.current;
+                  }}
+                />
               )
             ) : (
               outlet

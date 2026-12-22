@@ -1,7 +1,6 @@
 import type { ApiResult } from "./client";
 import { nextPollFrom, type PollDecision } from "./pollSchedule";
 import type { PolledQuery } from "./polledQuery";
-import type { PolledResource } from "./polledResource";
 import { fetchStationArrivals } from "./stationArrivals.api";
 import type { StationArrivalQuery, StationArrivalsResponse } from "./stationArrivals.types";
 
@@ -61,14 +60,7 @@ export function stationArrivalsQuery(selection: StationArrivalQuery): PolledQuer
       const decision = nextStationArrivalPollFrom(result);
       return decision.kind === "stop" ? { kind: "stop", final: true } : decision;
     },
+    // 판본 충돌 뒤에는 이전 방문의 ETA를 보존하지 않는다.
+    discardsSuccess: (failure) => failure.kind === "contract" && failure.status === 409,
   };
-}
-
-/** 판본 충돌 뒤에는 이전 방문의 ETA를 보존하지 않는다. 새 방문을 선택해야 다시 조회한다. */
-export function stationArrivalsResourceFor(
-  resource: PolledResource<StationArrivalsResponse>,
-): PolledResource<StationArrivalsResponse> {
-  return resource.status === "refetchError" && resource.failure.kind === "contract" && resource.failure.status === 409
-    ? { status: "loadingError", failure: resource.failure }
-    : resource;
 }

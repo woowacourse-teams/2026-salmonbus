@@ -196,24 +196,29 @@ describe("boardNoticeFor", () => {
   const observedAt = "2026-09-01T08:00:00+09:00";
 
   it("오는 차량 없음만 안내를 주고 나머지는 안내가 없다", () => {
-    expect(boardNoticeFor("noVehiclesInService", "fresh", observedAt)).toEqual({ kind: "noVehiclesInService" });
-    expect(boardNoticeFor("running", "fresh", observedAt)).toBeNull();
-    expect(boardNoticeFor("outOfService", "fresh", observedAt)).toBeNull();
+    expect(boardNoticeFor("noVehiclesInService", "fresh", observedAt, false)).toEqual({ kind: "noVehiclesInService" });
+    expect(boardNoticeFor("running", "fresh", observedAt, false)).toBeNull();
+    expect(boardNoticeFor("outOfService", "fresh", observedAt, false)).toBeNull();
   });
 
   it("만료와 재조회 실패가 오는 차량 없음보다 우선하고 기준 시각을 붙인다", () => {
-    expect(boardNoticeFor("noVehiclesInService", "expired", observedAt)).toEqual({
+    expect(boardNoticeFor("noVehiclesInService", "expired", observedAt, false)).toEqual({
       kind: "expired",
       observedClock: "08:00",
     });
-    expect(boardNoticeFor("noVehiclesInService", "refreshFailed", observedAt)).toEqual({
+    expect(boardNoticeFor("noVehiclesInService", "refreshFailed", observedAt, false)).toEqual({
       kind: "refreshFailed",
       observedClock: "08:00",
     });
   });
 
+  it("만료된 응답을 보여 주며 다음 응답을 기다리는 중이면 실패로 알리지 않는다", () => {
+    expect(boardNoticeFor("running", "expired", observedAt, true)).toEqual({ kind: "refreshing" });
+    expect(boardNoticeFor("running", "fresh", observedAt, true)).toBeNull();
+  });
+
   it("KST가 아니면 기준 시각을 null로 둔다", () => {
-    expect(boardNoticeFor("running", "expired", "2026-09-01T08:00:00+00:00")).toEqual({
+    expect(boardNoticeFor("running", "expired", "2026-09-01T08:00:00+00:00", false)).toEqual({
       kind: "expired",
       observedClock: null,
     });

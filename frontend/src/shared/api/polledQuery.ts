@@ -19,6 +19,8 @@ export interface PolledQuery<T> {
   queryKey: QueryKey;
   request: (signal: AbortSignal) => Promise<ApiResult<T>>;
   nextPoll?: (result: ApiResult<T>, latestSuccess: ApiSuccess<T> | null) => PollDecision;
+  /** true를 돌려주는 실패가 오면 캐시의 직전 성공을 버린다. 다음에 성공할 때까지 이전 응답을 보여 주지 않는다. */
+  discardsSuccess?: (failure: ApiFailure) => boolean;
 }
 
 export type PolledRequestState = "idle" | "loading" | "scheduled" | "stopped";
@@ -105,11 +107,23 @@ function stoppedForGood<T>(query: PolledQuery<T>, state: PolledState<T>, newErro
   return state.error === null || newErrors > 0;
 }
 
+// setQueryData는 undefined를 무시해서 성공 데이터를 지우지 못한다.
+function discardSuccess(client: QueryClient, queryKey: QueryKey, failure: ApiFailure): void {
+  client
+    .getQueryCache()
+    .find<unknown, ApiFailure>({ queryKey, exact: true })
+    ?.setState({ data: undefined, dataUpdatedAt: 0, error: failure, status: "error" });
+}
+
 /** errorsBefore는 구독을 시작할 때 캐시에 이미 쌓여 있던 실패 횟수다. */
 export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean, errorsBefore = 0) {
   return queryOptions<PolledSnapshot<T>, ApiFailure>({
     queryKey: query.queryKey,
-    queryFn: async ({ signal }) => snapshotFrom(await query.request(disposableSignalFrom(signal)), Date.now()),
+    queryFn: async ({ client, queryKey, signal }) => {
+      const result = await query.request(disposableSignalFrom(signal));
+      if (!result.ok && query.discardsSuccess?.(result.failure)) discardSuccess(client, queryKey, result.failure);
+      return snapshotFrom(result, Date.now());
+    },
     refetchInterval: ({ state }) => pollDelayFrom(query, state),
     retry: false,
     networkMode: "always",
@@ -127,6 +141,34 @@ function useFocused(): boolean {
   );
 }
 
+type HeldFailures = ReadonlyMap<string, ApiFailure>;
+const NO_HELD_FAILURES: HeldFailures = new Map();
+
+/** 바뀐 것이 없으면 previous를 그대로 돌려준다. */
+export function heldFailuresFrom(
+  previous: HeldFailures,
+  keys: readonly string[],
+  states: readonly PolledState<unknown>[],
+): HeldFailures {
+  const next = new Map<string, ApiFailure>();
+  keys.forEach((key, index) => {
+    const state = states[index];
+    if (state === undefined || state.data !== undefined) return;
+    const failure = state.error ?? previous.get(key);
+    if (failure !== undefined) next.set(key, failure);
+  });
+  const unchanged = next.size === previous.size && [...next].every(([key, failure]) => previous.get(key) === failure);
+  return unchanged ? previous : next;
+}
+
+// 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
+function useHeldFailures(keys: readonly string[], states: readonly PolledState<unknown>[]): HeldFailures {
+  const [held, setHeld] = useState(NO_HELD_FAILURES);
+  const next = heldFailuresFrom(held, keys, states);
+  if (next !== held) setHeld(next);
+  return next;
+}
+
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
   const client = useQueryClient();
   const focused = useFocused();
@@ -138,28 +180,31 @@ export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResour
   const { data, error } = useQuery(
     polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore),
   );
-  // 데이터 없이 다시 조회하면 TanStack Query가 error를 비운다. 재시도 중에도 실패 화면을 유지하려고 직전 실패를 들고 있는다.
-  const [held, setHeld] = useState<{ key: string; failure: ApiFailure } | null>(null);
-  if (key === null || data !== undefined) {
-    if (held !== null) setHeld(null);
-  } else if (error !== null && (held?.key !== key || held.failure !== error)) {
-    setHeld({ key, failure: error });
-  }
-  const failure = error ?? (held !== null && held.key === key ? held.failure : null);
+  const held = useHeldFailures(key === null ? [] : [key], [{ data, error }]);
+  const failure = error ?? (key === null ? null : (held.get(key) ?? null));
   const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);
   return query === null ? IDLE_RESOURCE : resource;
 }
 
-function resourcesFrom(results: readonly PolledState<unknown>[]): PolledResource<unknown>[] {
-  return results.map(({ data, error }) => resourceFrom({ data, error }));
+function statesFrom(results: readonly PolledState<unknown>[]): PolledState<unknown>[] {
+  return results.map(({ data, error }) => ({ data, error }));
 }
 
 export function usePolledResources<T>(queries: readonly PolledQuery<T>[]): PolledResource<T>[] {
   const focused = useFocused();
-  return useQueries({
+  const states = useQueries({
     queries: queries.map((query) => polledQueryOptions(query, focused)),
-    combine: resourcesFrom,
-  }) as PolledResource<T>[];
+    combine: statesFrom,
+  }) as PolledState<T>[];
+  const keys = useMemo(() => queries.map((query) => hashKey(query.queryKey)), [queries]);
+  const held = useHeldFailures(keys, states);
+  return useMemo(
+    () =>
+      states.map(({ data, error }, index) =>
+        resourceFrom({ data, error: error ?? held.get(keys[index] ?? "") ?? null }),
+      ),
+    [states, held, keys],
+  );
 }
 
 export function usePolledRequestState<T>(query: PolledQuery<T> | null): PolledRequestState {
@@ -185,19 +230,29 @@ export function refetchPolledQuery<T>(client: QueryClient, query: PolledQuery<T>
     .catch(() => undefined);
 }
 
-/** 키가 queryKey로 시작하는 조회를 모두 다시 받는다. 진행 중인 요청은 쓰기 전의 응답일 수 있어서 먼저 버린다. */
+/**
+ * 키가 queryKey로 시작하는 조회를 모두 다시 받는다. 진행 중인 요청은 쓰기 전의 응답일 수 있어서 먼저 버린다.
+ * 보고 있는 화면이 없는 조회는 캐시에서 지운다. 남겨 두면 다음에 들어올 때 쓰기 전의 응답이 먼저 보인다.
+ */
 export function reloadPolledQueries(client: QueryClient, queryKey: QueryKey): void {
-  void client.cancelQueries({ queryKey }).then(() => client.invalidateQueries({ queryKey }));
+  void client.cancelQueries({ queryKey }).then(() => {
+    client.removeQueries({ queryKey, type: "inactive" });
+    return client.invalidateQueries({ queryKey });
+  });
 }
 
 export function updatePolledBody<T>(client: QueryClient, query: PolledQuery<T>, next: (body: T) => T): void {
+  const filters = { queryKey: query.queryKey, exact: true };
+  const fetching = client.isFetching(filters) > 0;
   // 진행 중인 조회가 쓰기 전의 응답으로 이 변경을 덮어쓰지 않게 먼저 취소한다.
-  void client.cancelQueries({ queryKey: query.queryKey, exact: true });
+  const cancelled = client.cancelQueries(filters);
   client.setQueryData<PolledSnapshot<T>>(query.queryKey, (snapshot) =>
     snapshot === undefined
       ? snapshot
       : { ...snapshot, success: { ...snapshot.success, body: next(snapshot.success.body) } },
   );
+  // 취소한 조회가 받아 오려던 최신 응답을 대신 받는다.
+  if (fetching) void cancelled.then(() => client.invalidateQueries(filters));
 }
 
 export function usePolledBodyUpdate(): <T>(query: PolledQuery<T>, next: (body: T) => T) => void {

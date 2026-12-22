@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
 import { QueryClient, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { cancellationReasonFrom } from "./cancellation";
-import type { ApiFailure, ApiSuccess } from "./client";
+import type { ApiFailure, ApiResult, ApiSuccess } from "./client";
 import {
   disposableSignalFrom,
+  heldFailuresFrom,
   polledQueryOptions,
   pollDecisionFrom,
   refetchPolledQuery,
@@ -171,6 +172,25 @@ describe("requestStateFrom", () => {
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
+describe("heldFailuresFrom", () => {
+  const waiting = { data: undefined, error: null };
+  const failed = { data: undefined, error: TIMEOUT };
+  const succeeded = { data: { success: success("응답"), receivedAt: 1 }, error: null };
+
+  it("재시도 중이라 error가 비어도 조회마다 직전 실패를 유지한다", () => {
+    const held = heldFailuresFrom(new Map(), ["A", "B"], [failed, waiting]);
+
+    expect([...held]).toEqual([["A", TIMEOUT]]);
+    expect(heldFailuresFrom(held, ["A", "B"], [waiting, waiting])).toBe(held);
+  });
+
+  it("성공했거나 더는 조회하지 않는 실패는 버린다", () => {
+    const held = heldFailuresFrom(new Map(), ["A", "B"], [failed, failed]);
+
+    expect([...heldFailuresFrom(held, ["A", "C"], [succeeded, waiting])]).toEqual([]);
+  });
+});
+
 describe("polledQueryOptions", () => {
   function observed(query: PolledQuery<string>, active: boolean) {
     const client = new QueryClient();
@@ -260,6 +280,30 @@ describe("polledQueryOptions", () => {
     expect(requests).toBe(2);
     expect(enabledAfterFirstFailure).toBe(false);
     expect(enabledAfterSecondFailure).toBe(false);
+  });
+
+  it("직전 성공을 버리는 실패 뒤에는 다른 실패가 이어져도 이전 응답을 돌려주지 않는다", async () => {
+    const client = new QueryClient();
+    const results: ApiResult<string>[] = [
+      success("이전 응답"),
+      { ok: false, failure: NOT_FOUND },
+      { ok: false, failure: TIMEOUT },
+    ];
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      request: () => Promise.resolve(results.shift() ?? success("새 응답")),
+      discardsSuccess: (failure) => failure === NOT_FOUND,
+    };
+    const seen: string[] = [];
+    for (let count = 0; count < 4; count += 1) {
+      refetchPolledQuery(client, query);
+      await settled();
+      const state = client.getQueryState<PolledSnapshot<string>, ApiFailure>(query.queryKey);
+      if (state !== undefined) seen.push(resourceFrom(state).status);
+    }
+    client.clear();
+
+    expect(seen).toEqual(["success", "loadingError", "loadingError", "success"]);
   });
 
   it("최종 멈춤이 성공이면 새로 시작한 구독도 다시 조회하지 않는다", async () => {
@@ -375,6 +419,39 @@ describe("updatePolledBody", () => {
   });
 });
 
+describe("updatePolledBody의 다시 조회", () => {
+  async function requestsAfterUpdate(whileFetching: boolean) {
+    const client = new QueryClient();
+    let requests = 0;
+    const query: PolledQuery<string> = {
+      ...QUERY,
+      nextPoll: () => ({ kind: "stop" }),
+      request: () => {
+        requests += 1;
+        return whileFetching && requests === 2 ? new Promise(() => undefined) : Promise.resolve(success("응답"));
+      },
+    };
+    const leave = new QueryObserver(client, polledQueryOptions(query, true)).subscribe(() => undefined);
+    await settled();
+    if (whileFetching) refetchPolledQuery(client, query);
+    await settled();
+    const before = requests;
+    updatePolledBody(client, query, (body) => body);
+    await settled();
+    leave();
+    client.clear();
+    return requests - before;
+  }
+
+  it("진행 중이던 조회를 취소했으면 한 번 다시 조회한다", async () => {
+    expect(await requestsAfterUpdate(true)).toBe(1);
+  });
+
+  it("진행 중이던 조회가 없으면 다시 조회하지 않는다", async () => {
+    expect(await requestsAfterUpdate(false)).toBe(0);
+  });
+});
+
 describe("refetchPolledQuery", () => {
   it("같은 키의 요청이 진행 중이어도 그 요청을 버리고 넘긴 요청 함수로 조회한다", async () => {
     const client = new QueryClient();
@@ -436,5 +513,24 @@ describe("reloadPolledQueries", () => {
 
     expect(responses).toHaveLength(2);
     expect(body).toBe("쓰기 뒤 응답");
+  });
+
+  it("보고 있는 화면이 없는 조회는 캐시에서 지우고, 보고 있는 조회는 응답이 올 때까지 남긴다", async () => {
+    const client = new QueryClient();
+    const shown: PolledQuery<string> = { ...QUERY, queryKey: ["favorites", "groups"] };
+    const left: PolledQuery<string> = { ...QUERY, queryKey: ["favorites", "home"] };
+    refetchPolledQuery(client, left);
+    const leave = new QueryObserver(client, polledQueryOptions(shown, true)).subscribe(() => undefined);
+    await settled();
+
+    reloadPolledQueries(client, ["favorites"]);
+    await settled();
+    const bodies = [shown, left].map(
+      ({ queryKey }) => client.getQueryData<PolledSnapshot<string>>(queryKey)?.success.body,
+    );
+    leave();
+    client.clear();
+
+    expect(bodies).toEqual(["응답", undefined]);
   });
 });

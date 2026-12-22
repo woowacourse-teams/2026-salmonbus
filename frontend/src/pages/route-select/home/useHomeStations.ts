@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { usePolledRefetch, usePolledResources, type PolledQuery } from "@/shared/api/polledQuery";
+import { nextPollFrom } from "@/shared/api/pollSchedule";
 import { latestSuccessOf } from "@/shared/api/polledResource";
 import { fetchStationTile, type StationTileResult } from "@/shared/api/stationMap.api";
 import type { HomeStop } from "./homeMapData";
@@ -11,7 +12,7 @@ function stationTileQuery(tile: string): PolledQuery<StationTileResult> {
     queryKey: ["stationTile", tile],
     request: (signal) => fetchStationTile(tile, signal),
     nextPoll: (result) => {
-      if (!result.ok) return { kind: "stop" };
+      if (!result.ok) return nextPollFrom(result);
       return result.body.status === "PENDING"
         ? { kind: "again", delayMs: PENDING_TILE_POLL_DELAY_MS }
         : { kind: "stop", final: true };

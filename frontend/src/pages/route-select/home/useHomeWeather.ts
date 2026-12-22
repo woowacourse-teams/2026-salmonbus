@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ApiResult } from "@/shared/api/client";
-import { usePolledResource, type PolledQuery } from "@/shared/api/polledQuery";
+import { usePolledQuery, usePolledRefetch, type PolledQuery } from "@/shared/api/polledQuery";
 import { latestSuccessOf } from "@/shared/api/polledResource";
 import { isRecord } from "@/shared/utils/valueGuards";
 import type { Point } from "./homeMapData";
@@ -124,25 +124,33 @@ async function fetchHomeWeather(longitude: string, latitude: string, signal: Abo
   }
 }
 
-function homeWeatherQuery(longitude: string, latitude: string, revision: number): PolledQuery<Weather> {
+function homeWeatherQuery([longitude, latitude]: Point): PolledQuery<Weather> {
+  const [x, y] = [longitude.toFixed(3), latitude.toFixed(3)];
   return {
-    queryKey: ["homeWeather", longitude, latitude, revision],
-    request: (signal) => fetchHomeWeather(longitude, latitude, signal),
+    queryKey: ["homeWeather", x, y],
+    request: (signal) => fetchHomeWeather(x, y, signal),
     nextPoll: () => ({ kind: "stop" }),
   };
 }
 
-export function useHomeWeather(point: Point, revision: number) {
-  const resource = usePolledResource(homeWeatherQuery(point[0].toFixed(3), point[1].toFixed(3), revision));
+export function useHomeWeather(point: Point) {
+  const { resource, requestState } = usePolledQuery(homeWeatherQuery(point));
+  const refetch = usePolledRefetch();
+  const [refreshed, setRefreshed] = useState(false);
   const current = latestSuccessOf(resource)?.body ?? null;
   // 위치가 바뀌어 새 날씨를 기다리는 동안에도 배경은 직전 날씨로 그린다.
   const [lastWeather, setLastWeather] = useState<Weather | null>(null);
   if (current !== null && current !== lastWeather) setLastWeather(current);
-  const loading = resource.status === "pending";
+  // 직접 새로고침한 조회가 실패하면 이전 날씨 대신 실패를 알린다.
+  const refreshFailed = refreshed && resource.status === "refetchError";
   const shown = current ?? lastWeather;
   return {
-    weather: current,
+    weather: refreshFailed ? null : current,
     backgroundKind: shown ? weatherCondition(shown).kind : undefined,
-    loading,
+    loading: resource.status === "pending" || requestState === "loading",
+    refresh: (next: Point) => {
+      setRefreshed(true);
+      refetch(homeWeatherQuery(next));
+    },
   };
 }

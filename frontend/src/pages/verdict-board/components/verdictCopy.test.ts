@@ -34,6 +34,10 @@ describe("boardNoticeLabel", () => {
     expect(OUT_OF_SERVICE_NOTICE).toBe("현재는 운행시간이 아닙니다");
   });
 
+  it("다음 응답을 기다리는 중이면 불러오는 중이라고 알린다", () => {
+    expect(boardNoticeLabel({ kind: "refreshing" })).toBe("불러오는 중이에요");
+  });
+
   it("만료와 재조회 실패는 같은 문장에 기준 시각을 붙인다", () => {
     expect(boardNoticeLabel({ kind: "expired", observedClock: "08:00" })).toBe(
       "새 정보를 불러오지 못했어요 · 08:00 기준",

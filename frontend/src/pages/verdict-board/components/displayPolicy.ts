@@ -103,6 +103,7 @@ export function serviceStateFor(
 
 export type BoardNotice =
   | { kind: "noVehiclesInService" }
+  | { kind: "refreshing" }
   | { kind: "expired"; observedClock: string | null }
   | { kind: "refreshFailed"; observedClock: string | null };
 
@@ -124,8 +125,10 @@ export function boardNoticeFor(
   serviceState: ServiceState,
   freshness: BoardFreshness,
   observedAt: string,
+  awaitingRefresh: boolean,
 ): BoardNotice | null {
   const observedClock = observedClockOf(observedAt);
+  if (freshness === "expired" && awaitingRefresh) return { kind: "refreshing" };
   if (freshness === "expired") return { kind: "expired", observedClock };
   if (freshness === "refreshFailed") return { kind: "refreshFailed", observedClock };
   return serviceState === "noVehiclesInService" ? { kind: "noVehiclesInService" } : null;
