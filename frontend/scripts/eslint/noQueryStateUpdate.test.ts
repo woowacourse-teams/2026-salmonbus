@@ -41,6 +41,53 @@ function useInfo() {
     expect(messages).toHaveLength(1);
   });
 
+  it("then의 성공과 실패 콜백에 직접 넘긴 상태 변경 함수만 경고한다", async () => {
+    const messages = await warningsFor(`import { useState } from "react";
+function useInfo() {
+  const [, save] = useState("");
+  const [, fail] = useState(null);
+  return { queryKey: ["info"], request: () => {
+    register(save);
+    return load().then(save, fail);
+  }};
+}`);
+    expect(messages).toMatchObject([
+      { line: 7, message: expect.stringContaining("save") },
+      { line: 7, message: expect.stringContaining("fail") },
+    ]);
+  });
+
+  it("같은 요청 함수를 여러 조회에 넘겨도 상태를 바꾸는 위치마다 한 번만 경고한다", async () => {
+    const messages = await warningsFor(`import { useState } from "react";
+function useInfo() {
+  const [, markOff] = useState(false);
+  function loadStatus() {
+    markOff(true);
+    return load();
+  }
+  const request = () => load().then(markOff);
+  return [
+    { queryKey: ["a"], queryFn: loadStatus },
+    { queryKey: ["b"], queryFn: loadStatus },
+    { queryKey: ["c"], request },
+  ];
+}`);
+    expect(messages).toMatchObject([{ line: 5 }, { line: 8 }]);
+  });
+
+  it("요청과 이름이 같은 다른 선언이나 요청이 호출하는 외부 헬퍼까지 따라가지 않는다", async () => {
+    const messages = await warningsFor(`import { useState } from "react";
+function useInfo() {
+  const [, save] = useState(false);
+  const request = () => load().then(save);
+  function options(request) {
+    return { queryKey: ["info"], request };
+  }
+  return { queryKey: ["other"], request: () => request() };
+}`);
+    expect(messages).toEqual([]);
+  });
+
   it("같은 이름의 매개변수, 일반 함수와 조회 밖의 상태 변경은 통과한다", async () => {
     const messages = await warningsFor(`import { useState } from "react";
 function useInfo() {
