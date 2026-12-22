@@ -12,7 +12,7 @@ async function violationsFor(code: string) {
   const [result] = await eslint.lintText(
     `${code}
 declare function load(): Promise<boolean>;
-declare function load(signal: AbortSignal): Promise<{ kind: string }>;`,
+declare function load(signal: AbortSignal): Promise<import("./client").ApiResult<{ kind: string }>>;`,
     { filePath },
   );
   if (!result || result.fatalErrorCount) throw new Error(result?.messages[0]?.message ?? "린트 결과가 없습니다.");
@@ -20,13 +20,71 @@ declare function load(signal: AbortSignal): Promise<{ kind: string }>;`,
 }
 
 describe(ruleId, () => {
+  it("배열이 바로 호출하는 함수와 Promise 생성자의 실행 함수를 검사한다", async () => {
+    const messages = await violationsFor(`import { useState } from "react";
+function useInfo(flags: readonly boolean[]) {
+  const [, save] = useState(false);
+  return { queryKey: ["info"], queryFn: () => {
+    flags.forEach(save);
+    const values = [...flags].map(flag => { save(flag); return flag; });
+    return new Promise<boolean[]>(resolve => {
+      save(false);
+      resolve(values);
+    });
+  }};
+}`);
+    expect(messages).toMatchObject([{ line: 5 }, { line: 6 }, { line: 8 }]);
+  });
+
+  it("배열의 thisArg, 나중에 호출할 함수와 이름만 같은 메서드나 생성자는 건너뛴다", async () => {
+    const messages = await violationsFor(`import { useState } from "react";
+function useInfo(queue: { map(fn: () => void): void }, Promise: new (fn: () => void) => object) {
+  const [, save] = useState(false);
+  return { queryKey: ["info"], queryFn: () => {
+    [true].forEach(() => {}, save);
+    queue.map(() => save(true));
+    new Promise(() => save(false));
+    return [true].map(flag => () => save(flag));
+  }};
+}`);
+    expect(messages).toEqual([]);
+  });
+
+  it("skipToken을 섞은 조건식과 별칭에 담긴 양쪽 조회 함수를 검사한다", async () => {
+    const messages = await violationsFor(`import { useState } from "react";
+import { skipToken } from "@tanstack/react-query";
+function useInfo(enabled: boolean, cached: boolean) {
+  const [, save] = useState(false);
+  const fetchStatus = async () => { save(true); return load(); };
+  const queryFn = cached ? fetchStatus : async () => { save(false); return load(); };
+  return { queryKey: ["info"], queryFn: enabled ? queryFn : skipToken };
+}`);
+    expect(messages).toMatchObject([{ line: 5 }, { line: 6 }]);
+  });
+
+  it("배열 키가 있어도 API 결과를 반환하지 않는 일반 request는 건너뛴다", async () => {
+    const messages = await violationsFor(`import { useState } from "react";
+function useInfo() {
+  const [, save] = useState(false);
+  const queryKey = ["search"];
+  return [
+    { queryKey, request: () => save(true) },
+    { queryKey, request: async () => { save(false); return "done"; } },
+    { queryKey, request: (signal: AbortSignal) => { save(true); return load(signal); } },
+    { queryKey, queryFn: () => { save(false); return "done"; } },
+    { queryKey, request: () => { save(true); return fetch("/search"); } },
+  ];
+}`);
+    expect(messages).toMatchObject([{ line: 8 }, { line: 9 }]);
+  });
+
   it("TypeScript의 import = 구문은 건너뛰고 다음 조회도 검사한다", async () => {
     const messages = await violationsFor(`import * as React from "react";
 import state = React.useState;
 function useInfo() {
   const [, first] = state(false);
   const [, second] = React.useState(false);
-  return { queryKey: ["info"], request: () => { first(true); second(true); } };
+  return { queryKey: ["info"], queryFn: () => { first(true); second(true); } };
 }`);
     expect(messages).toMatchObject([{ message: expect.stringContaining("second") }]);
   });
@@ -56,7 +114,7 @@ function useInfo() {
   const request = useCallback((() => load().then(save)) as Request, []) as Request;
   return [
     { queryKey: ["a"], queryFn: fn! },
-    { queryKey: ["b"], request },
+    { queryKey: ["b"], queryFn: request },
     { queryKey: ["c"], queryFn: <Request>(() => load().then(save)) },
   ];
 }`);
@@ -69,8 +127,8 @@ function useInfo() {
   const [, save] = useState(false);
   const queryKey = ["info"] as const;
   return [
-    { queryKey: "search", request: () => save(false) },
-    { queryKey, request: () => load().then(save) },
+    { queryKey: "search", queryFn: () => save(false) },
+    { queryKey, queryFn: () => load().then(save) },
   ];
 }`);
     expect(messages).toMatchObject([{ line: 7 }]);
@@ -81,7 +139,7 @@ function useInfo() {
 function useInfo(pending: PromiseLike<boolean>) {
   const [, save] = useState(false);
   const queue = { then(fn: (ok: boolean) => void) {}, catch(fn: () => void) {}, finally(fn: () => void) {} };
-  return { queryKey: ["info"], request: () => {
+  return { queryKey: ["info"], queryFn: () => {
     queue.then(save);
     queue.catch(() => save(false));
     queue.finally(() => save(false));
@@ -100,7 +158,7 @@ function useGuidance() {
     queryKey: ["salmonAction"],
     request: async (signal: AbortSignal) => {
       const result = await load(signal);
-      if (result.kind === "DISABLED") markOff(true);
+      if (result.ok && result.body.kind === "DISABLED") markOff(true);
       return result;
     },
   });
@@ -127,7 +185,7 @@ function useInfo() {
 function useInfo() {
   const [, save] = useState(false);
   const [, fail] = useState(null);
-  return { queryKey: ["info"], request: () => {
+  return { queryKey: ["info"], queryFn: () => {
     register(save);
     return load().then(save, fail);
   }};
@@ -146,7 +204,7 @@ function useInfo() {
     markOff(true);
     return load();
   }
-  const request = () => load().then(markOff);
+  const request = async (signal: AbortSignal) => { await load().then(markOff); return load(signal); };
   return [
     { queryKey: ["a"], queryFn: loadStatus },
     { queryKey: ["b"], queryFn: loadStatus },
@@ -160,11 +218,11 @@ function useInfo() {
     const messages = await violationsFor(`import { useState } from "react";
 function useInfo() {
   const [, save] = useState(false);
-  const request = () => load().then(save);
+  const request = async (signal: AbortSignal) => { await load().then(save); return load(signal); };
   function options(request) {
     return { queryKey: ["info"], request };
   }
-  return { queryKey: ["other"], request: () => request() };
+  return { queryKey: ["other"], request: (signal: AbortSignal) => request(signal) };
 }`);
     expect(messages).toEqual([]);
   });
@@ -176,7 +234,7 @@ function useInfo() {
   const setTag = (data: string) => ({ tag: data });
   const query = {
     queryKey: ["info"],
-    request: () => load().then(setValue => setTag(setValue())),
+    queryFn: () => load().then(setValue => setTag(setValue())),
   };
   const onClick = () => setValue(true);
   return { query, onClick, request: () => setValue(true) };
@@ -188,7 +246,7 @@ function useInfo() {
     const messages = await violationsFor(`import { useState } from "react";
 function useInfo() {
   const [, save] = useState(false);
-  return { queryKey: ["info"], request: async () => {
+  return { queryKey: ["info"], queryFn: async () => {
     function unused() { save(false); }
     function apply(value) { save(value); }
     const data = await load();
@@ -203,7 +261,7 @@ function useInfo() {
     const messages = await violationsFor(`import React, { useCallback as memo, useState } from "react";
 function useInfo() {
   const [, save] = useState(false);
-  const request = memo(() => load().then(save), []);
+  const request = memo(async (signal: AbortSignal) => { await load().then(save); return load(signal); }, []);
   const useCallback = fn => fn;
   return [
     { queryKey: ["a"], request },
@@ -218,7 +276,7 @@ function useInfo() {
     const messages = await violationsFor(`import { useState } from "react";
 function useInfo() {
   const [, fail] = useState(null);
-  return { queryKey: ["info"], request: () =>
+  return { queryKey: ["info"], queryFn: () =>
     load().catch(fail).catch(error => fail(error))
   };
 }`);
@@ -230,7 +288,7 @@ function useInfo() {
 function useInfo() {
   const [, dispatch] = useReducer(reducer, false);
   const send = dispatch;
-  return { queryKey: ["info"], request: async () => {
+  return { queryKey: ["info"], queryFn: async () => {
     const apply = send;
     await load().then(apply);
     await load().then(send => send());

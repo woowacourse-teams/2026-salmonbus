@@ -1,4 +1,20 @@
 const stateHooks = new Set(["useState", "useReducer"]);
+const arrayCallbacks = new Set([
+  "every",
+  "filter",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "flatMap",
+  "forEach",
+  "map",
+  "reduce",
+  "reduceRight",
+  "some",
+  "sort",
+  "toSorted",
+]);
 const typeWrappers = new Set([
   "TSAsExpression",
   "TSSatisfiesExpression",
@@ -72,48 +88,74 @@ function isFunction(node) {
   );
 }
 
-function requestFunctionOf(source, value) {
-  function resolve(expression) {
-    const node = unwrap(expression);
-    if (node?.type !== "Identifier") return node;
-    return declaredValue(originalDefinition(source, variableOf(source, node)));
+function* requestFunctionsOf(source, value, seen = new Set()) {
+  const node = unwrap(value);
+  if (!node || seen.has(node)) return;
+  seen.add(node);
+  if (isFunction(node)) {
+    yield node;
+  } else if (node.type === "Identifier") {
+    const def = originalDefinition(source, variableOf(source, node));
+    yield* requestFunctionsOf(source, declaredValue(def), seen);
+  } else if (node.type === "ConditionalExpression") {
+    // 조건에 따라 skipToken이 올 수 있다. 함수로 확인되는 분기만 검사한다.
+    yield* requestFunctionsOf(source, node.consequent, seen);
+    yield* requestFunctionsOf(source, node.alternate, seen);
+  } else if (node.type === "CallExpression" && reactHookName(source, node.callee) === "useCallback") {
+    yield* requestFunctionsOf(source, node.arguments[0], seen);
   }
-
-  let fn = resolve(value);
-  if (fn?.type === "CallExpression" && reactHookName(source, fn.callee) === "useCallback") {
-    fn = resolve(fn.arguments[0]);
-  }
-  if (isFunction(fn)) return fn;
 }
 
-// 이름만 같은 메서드까지 막지 않도록 표준 라이브러리의 선언을 확인한다.
-function isPromiseMethod(source, member) {
-  const { program, getTypeAtLocation } = source.parserServices;
-  const receiver = getTypeAtLocation(member.object).getNonNullableType();
-  const declarations = receiver.getProperty(member.property.name)?.getDeclarations();
+// fetch의 Response에도 ok와 body가 있어서 성공과 실패를 가르는 리터럴 타입까지 확인한다.
+function isApiResultVariant(checker, type) {
+  const ok = type.getProperty("ok");
+  if (!ok) return false;
+  const flag = checker.getTypeOfSymbol(ok);
   return (
-    !!declarations?.length &&
-    declarations.every(
-      (declaration) =>
-        program.isSourceFileDefaultLibrary(declaration.getSourceFile()) &&
-        ["Promise", "PromiseLike"].includes(declaration.parent.name?.text),
-    )
+    (type.getProperty("body") && checker.isTypeAssignableTo(flag, checker.getTrueType())) ||
+    (type.getProperty("failure") && checker.isTypeAssignableTo(flag, checker.getFalseType()))
   );
+}
+
+// 연어버스의 request는 Promise<ApiResult<T>>를 반환한다. queryFn에는 이 제약이 없다.
+function returnsApiResult(source, fn) {
+  const { program, getTypeAtLocation } = source.parserServices;
+  const checker = program.getTypeChecker();
+  return getTypeAtLocation(fn)
+    .getCallSignatures()
+    .some((signature) => {
+      const returned = signature.getReturnType();
+      const result = checker.getAwaitedType(returned);
+      if (!result || result === returned) return false;
+      const variants = result.isUnion() ? result.types : [result];
+      return variants.every((type) => isApiResultVariant(checker, type));
+    });
+}
+
+// 같은 이름의 사용자 메서드와 thisArg는 제외하고, 표준 라이브러리에서 콜백으로 받는 위치만 본다.
+function isStandardCallback(source, call, index) {
+  const { program, esTreeNodeToTSNodeMap } = source.parserServices;
+  const signature = program.getTypeChecker().getResolvedSignature(esTreeNodeToTSNodeMap.get(call));
+  const declaration = signature?.getDeclaration();
+  if (!declaration || !program.isSourceFileDefaultLibrary(declaration.getSourceFile())) return false;
+  const owner = declaration.parent.name?.text;
+  if (call.type === "NewExpression") return owner === "PromiseConstructor" && index === 0;
+  const method = declaration.name?.text;
+  if (owner === "Promise" || owner === "PromiseLike") {
+    if (method === "then") return index === 0 || index === 1;
+    return (method === "catch" || method === "finally") && index === 0;
+  }
+  if (owner === "ArrayConstructor") return method === "from" && index === 1;
+  return (owner === "Array" || owner === "ReadonlyArray") && arrayCallbacks.has(method) && index === 0;
 }
 
 function isInvoked(source, node) {
   while (typeWrappers.has(node.parent?.type) && node.parent.expression === node) node = node.parent;
   const call = node.parent;
-  if (call.type !== "CallExpression") return false;
-  if (call.callee === node) return true;
-
-  // 일반 함수에 인자로 전달했다는 사실만으로는 언제 호출될지 알 수 없다.
-  const callee = unwrap(call.callee);
-  if (callee.type !== "MemberExpression" || callee.computed) return false;
-  const method = callee.property.name;
-  if (method !== "then" && method !== "catch" && method !== "finally") return false;
-  if (call.arguments[0] !== node && !(method === "then" && call.arguments[1] === node)) return false;
-  return isPromiseMethod(source, callee);
+  if (call.type !== "CallExpression" && call.type !== "NewExpression") return false;
+  if (call.callee === node) return call.type === "CallExpression";
+  const index = call.arguments.indexOf(node);
+  return index >= 0 && isStandardCallback(source, call, index);
 }
 
 function isStateUpdater(source, def) {
@@ -170,8 +212,9 @@ export default {
         for (const property of node.properties) {
           const name = propertyName(property);
           if (name !== "request" && name !== "queryFn") continue;
-          const request = requestFunctionOf(source, property.value);
-          if (request) inspectRequest(request);
+          for (const request of requestFunctionsOf(source, property.value)) {
+            if (name === "queryFn" || returnsApiResult(source, request)) inspectRequest(request);
+          }
         }
       },
     };
