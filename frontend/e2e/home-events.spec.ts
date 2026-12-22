@@ -1570,12 +1570,105 @@ test("홈 정류장 안내에서 받은 노선 응답으로 판정보드를 먼�
   expect(api.requests.watch).toBeGreaterThan(0);
 
   hold = true;
-  await routeLink.click();
-  await expect.poll(() => held).toBeGreaterThan(0);
-  await expect(
-    page
-      .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
-      .locator("li[data-stop-sequence='23'] button[aria-expanded]"),
-  ).toBeVisible();
-  release();
+  try {
+    await routeLink.click();
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(
+      page
+        .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+        .locator("li[data-stop-sequence='23'] button[aria-expanded]"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("실패한 정류장 타일은 1분 뒤 다시 조회하고 응답이 올 때까지 실패 안내를 유지한다", async ({ page }) => {
+  let attempts = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v2/stations/tiles/14/*/*", async (route) => {
+    const [x, y] = new URL(route.request().url()).pathname.split("/").slice(-2).map(Number);
+    if (x === 13976 && y === 6354) {
+      attempts += 1;
+      if (attempts === 1) return route.fulfill({ status: 503 });
+      await released;
+    }
+    return route.fulfill({
+      json: { tile: { zoom: 14, x, y }, coordinateSystem: "WGS84", status: "READY", stations: [] },
+    });
+  });
+  await page.goto("/");
+  const notice = page.getByText("주변 정류장을 모두 불러오지 못했어요.");
+  await expect(notice).toBeVisible();
+
+  try {
+    await page.clock.fastForward(60_000);
+    await expect.poll(() => attempts).toBe(2);
+    await page.clock.runFor(1);
+    await expect(notice).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(notice).toHaveCount(0);
+});
+
+test("새로고침한 날씨는 다른 화면에 다녀와도 새로고침 전 값으로 돌아가지 않는다", async ({ page }) => {
+  let temperature = 18;
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://api.open-meteo.com/**", async (route) => {
+    if (hold) {
+      held += 1;
+      await released;
+    }
+    return route.fulfill({
+      json: {
+        current: { temperature_2m: temperature, weather_code: 1, is_day: 1, time: observedAt.slice(0, 16) },
+      },
+    });
+  });
+  await page.goto("/");
+  const weather = page.getByRole("region", { name: "현재 지역 날씨" });
+  const refresh = weather.getByRole("button", { name: "지도 중심 날씨 새로고침" });
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
+  temperature = 25;
+  await refresh.click();
+  await expect(weather.getByText("25°", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => {
+    history.pushState({}, "", "/my");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(weather).toHaveCount(0);
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBe(1);
+    await expect(weather.getByText("25°", { exact: true })).toBeVisible();
+    await expect(refresh).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(refresh).toBeEnabled();
+});
+
+test("날씨를 새로고침하다 실패하면 이전 날씨 대신 실패를 알리고 다시 확인할 수 있다", async ({ page }) => {
+  let failing = false;
+  await page.route("https://api.open-meteo.com/**", (route) => (failing ? route.abort("failed") : route.fallback()));
+  await page.goto("/");
+  const weather = page.getByRole("region", { name: "현재 지역 날씨" });
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
+  failing = true;
+  await weather.getByRole("button", { name: "지도 중심 날씨 새로고침" }).click();
+  await expect(weather.getByText("날씨를 확인하지 못했어요", { exact: true })).toBeVisible();
+  failing = false;
+  await weather.getByRole("button", { name: "다시 확인", exact: true }).click();
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
 });

@@ -388,8 +388,54 @@ test("판정 보드에 다시 들어오면 응답을 기다리는 동안에도 �
   await expect(targetStop(page, "UP")).toHaveCount(0);
 
   hold = true;
-  await page.evaluate(() => history.back());
-  await expect.poll(() => held).toBeGreaterThan(0);
-  await expect(targetStop(page, "UP")).toBeVisible();
-  release();
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(targetStop(page, "UP")).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("만료된 응답으로 다시 들어오면 새 응답을 기다리는 동안 실패가 아니라 불러오는 중이라고 알린다", async ({
+  page,
+  api,
+}) => {
+  const receivedAt = await page.evaluate(() => Date.now());
+  api.data.watch.staleAt = new Date(receivedAt + 60_000).toISOString();
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === apiPaths.watch,
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await openBoard(page);
+  await page.evaluate(() => {
+    history.pushState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(targetStop(page, "UP")).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await page.clock.runFor(1);
+    await expect(targetStop(page, "UP")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "불러오는 중이에요" })).toBeVisible();
+    await expect(page.getByText(/새 정보를 불러오지 못했어요/)).toHaveCount(0);
+  } finally {
+    release();
+  }
 });

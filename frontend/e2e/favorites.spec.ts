@@ -667,3 +667,50 @@ test("갱신 실패 중 도착 예정 시간이 지나면 시간을 감추고 �
   await expect(page.getByText("즐겨찾기를 불러오지 못했어요", { exact: true })).toHaveCount(0);
   expect(favorites.groups[0]!.favorites).toHaveLength(1);
 });
+
+test("판정 보드에서 해제한 즐겨찾기는 탭으로 돌아와 응답을 기다리는 동안에도 보이지 않는다", async ({
+  page,
+  favorites,
+  api,
+}) => {
+  const stop = api.data.watch.stops.find((item) => item.direction === "UP" && item.boardingAllowed)!;
+  favorites.groups[0]!.favorites = [storedFavorite({ routeId, stopId: stop.stopId, direction: "UP" })];
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites",
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await page.goto("/favorites");
+  const card = page.getByRole("tabpanel").getByText(stop.name, { exact: true });
+  await expect(card).toBeVisible();
+
+  await page.evaluate((path) => {
+    history.pushState({}, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/routes/${routeId}`);
+  const star = page.getByRole("button", { name: `${stop.name} 즐겨찾기`, exact: true });
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(page.getByRole("tabpanel")).toBeVisible();
+    await expect(card).toHaveCount(0);
+  } finally {
+    release();
+  }
+});

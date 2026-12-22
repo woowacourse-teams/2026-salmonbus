@@ -191,10 +191,13 @@ test("다른 정류장을 봤다가 돌아오면 응답을 기다리는 동안�
   await expect(stop).toHaveAttribute("aria-expanded", "false");
 
   hold = true;
-  await stop.click();
-  await expect.poll(() => held).toBe(1);
-  await expect(eta).toBeVisible();
-  release();
+  try {
+    await stop.click();
+    await expect.poll(() => held).toBe(1);
+    await expect(eta).toBeVisible();
+  } finally {
+    release();
+  }
 });
 
 test("연결이 끊겼다가 돌아오면 권장 시각을 기다리지 않고 도착 정보를 다시 조회한다", async ({ page, api }) => {
@@ -208,4 +211,42 @@ test("연결이 끊겼다가 돌아오면 권장 시각을 기다리지 않고 �
     window.dispatchEvent(new Event("online"));
   });
   await expect.poll(() => api.requests.arrivals).toBe(2);
+});
+
+test("판본 충돌로 지운 도착 시간은 다시 고른 뒤 조회에 실패해도 보이지 않는다", async ({ page }) => {
+  let requests = 0;
+  let response: "success" | "conflict" | "network-error" = "success";
+  await page.route(
+    (url) => url.pathname === arrivalsPath,
+    async (route) => {
+      requests += 1;
+      if (response === "network-error") return route.abort("failed");
+      if (response === "success") return route.fallback();
+      return route.fulfill({
+        status: 409,
+        json: { code: "REFERENCE_VERSION_CONFLICT", message: "REFERENCE_VERSION_CONFLICT", requestId: "arrivals-e2e" },
+        headers: { "Cache-Control": "no-store" },
+      });
+    },
+  );
+  await openBoard(page);
+  const stop = targetStop(page, "UP");
+  const eta = targetRow(page, "UP").getByText(/분 남음/);
+  await stop.click();
+  await expect(eta).toHaveCount(2);
+
+  response = "conflict";
+  await page.clock.fastForward(41_000);
+  await expect(eta).toHaveCount(0);
+  expect(requests).toBe(2);
+
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-expanded", "false");
+  response = "network-error";
+  const failed = page.waitForEvent("requestfailed", (request) => new URL(request.url()).pathname === arrivalsPath);
+  await stop.click();
+  await failed;
+  await page.clock.runFor(1);
+  await expect(targetRow(page, "UP").getByRole("listitem")).toHaveCount(2);
+  await expect(eta).toHaveCount(0);
 });
