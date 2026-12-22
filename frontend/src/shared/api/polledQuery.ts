@@ -121,7 +121,9 @@ export function polledQueryOptions<T>(query: PolledQuery<T>, active: boolean, er
     queryKey: query.queryKey,
     queryFn: async ({ client, queryKey, signal }) => {
       const result = await query.request(disposableSignalFrom(signal));
-      if (!result.ok && query.discardsSuccess?.(result.failure)) discardSuccess(client, queryKey, result.failure);
+      // 취소는 직전 성공이 틀렸다는 뜻이 아니라서 버리지 않는다.
+      if (!result.ok && !signal.aborted && query.discardsSuccess?.(result.failure))
+        discardSuccess(client, queryKey, result.failure);
       return snapshotFrom(result, Date.now());
     },
     refetchInterval: ({ state }) => pollDelayFrom(query, state),

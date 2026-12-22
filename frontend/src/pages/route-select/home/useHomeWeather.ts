@@ -136,21 +136,18 @@ function homeWeatherQuery([longitude, latitude]: Point): PolledQuery<Weather> {
 export function useHomeWeather(point: Point) {
   const { resource, requestState } = usePolledQuery(homeWeatherQuery(point));
   const refetch = usePolledRefetch();
-  const [refreshed, setRefreshed] = useState(false);
   const current = latestSuccessOf(resource)?.body ?? null;
   // 위치가 바뀌어 새 날씨를 기다리는 동안에도 배경은 직전 날씨로 그린다.
   const [lastWeather, setLastWeather] = useState<Weather | null>(null);
   if (current !== null && current !== lastWeather) setLastWeather(current);
-  // 직접 새로고침한 조회가 실패하면 이전 날씨 대신 실패를 알린다.
-  const refreshFailed = refreshed && resource.status === "refetchError";
   const shown = current ?? lastWeather;
   return {
-    weather: refreshFailed ? null : current,
+    weather: current,
     backgroundKind: shown ? weatherCondition(shown).kind : undefined,
     loading: resource.status === "pending" || requestState === "loading",
+    // 직접 새로고침하다 실패하면 이전 날씨를 버려서 실패를 알린다. 자동 재조회의 실패에는 이전 날씨를 유지한다.
     refresh: (next: Point) => {
-      setRefreshed(true);
-      refetch(homeWeatherQuery(next));
+      refetch({ ...homeWeatherQuery(next), discardsSuccess: () => true });
     },
   };
 }

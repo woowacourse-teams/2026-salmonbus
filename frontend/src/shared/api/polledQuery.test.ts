@@ -306,6 +306,27 @@ describe("polledQueryOptions", () => {
     expect(seen).toEqual(["success", "loadingError", "loadingError", "success"]);
   });
 
+  it("직전 성공을 버리는 조회라도 요청이 취소되면 버리지 않는다", async () => {
+    const client = new QueryClient();
+    refetchPolledQuery(client, QUERY);
+    await settled();
+    refetchPolledQuery(client, {
+      ...QUERY,
+      request: (signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => resolve({ ok: false, failure: { kind: "aborted" } }));
+        }),
+      discardsSuccess: () => true,
+    });
+    await settled();
+    await client.cancelQueries({ queryKey: QUERY.queryKey });
+    await settled();
+    const body = client.getQueryData<PolledSnapshot<string>>(QUERY.queryKey)?.success.body;
+    client.clear();
+
+    expect(body).toBe("응답");
+  });
+
   it("최종 멈춤이 성공이면 새로 시작한 구독도 다시 조회하지 않는다", async () => {
     let requests = 0;
     const query: PolledQuery<string> = {

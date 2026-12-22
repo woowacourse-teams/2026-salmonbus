@@ -1672,3 +1672,89 @@ test("날씨를 새로고침하다 실패하면 이전 날씨 대신 실패를 �
   await weather.getByRole("button", { name: "다시 확인", exact: true }).click();
   await expect(weather.getByText("18°", { exact: true })).toBeVisible();
 });
+
+test.describe("날씨를 직접 새로고침한 뒤", () => {
+  const shown = (page: Page) => page.getByRole("region", { name: "현재 지역 날씨" });
+  const refreshButton = (page: Page) => shown(page).getByRole("button", { name: "지도 중심 날씨 새로고침" });
+  const navigate = (page: Page, path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+
+  async function openWeather(page: Page) {
+    const weather = { temperature: 18, failing: false, requests: 0, held: null as Promise<void> | null };
+    await page.route("https://api.open-meteo.com/**", async (route) => {
+      weather.requests += 1;
+      const { temperature, failing, held } = weather;
+      await held;
+      if (failing) return route.abort("failed");
+      return route.fulfill({
+        json: {
+          current: { temperature_2m: temperature, weather_code: 1, is_day: 1, time: observedAt.slice(0, 16) },
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(shown(page).getByText("18°", { exact: true })).toBeVisible();
+    return weather;
+  }
+
+  function holdResponses(weather: { held: Promise<void> | null }) {
+    let release!: () => void;
+    weather.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return release;
+  }
+
+  test("자동 재조회가 실패해도 새로고침한 날씨를 유지한다", async ({ page }) => {
+    const weather = await openWeather(page);
+    weather.temperature = 25;
+    await refreshButton(page).click();
+    await expect(shown(page).getByText("25°", { exact: true })).toBeVisible();
+
+    weather.failing = true;
+    const failed = page.waitForEvent("requestfailed", (request) => request.url().includes("open-meteo.com"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await failed;
+    await expect(refreshButton(page)).toBeEnabled();
+    await expect(shown(page).getByText("25°", { exact: true })).toBeVisible();
+  });
+
+  test("실패했으면 다른 화면에 다녀와도 새로고침 전 날씨를 보여 주지 않는다", async ({ page }) => {
+    const weather = await openWeather(page);
+    weather.failing = true;
+    await refreshButton(page).click();
+    await expect(shown(page).getByText("날씨를 확인하지 못했어요", { exact: true })).toBeVisible();
+
+    await navigate(page, "/my");
+    await expect(shown(page)).toHaveCount(0);
+    weather.failing = false;
+    const release = holdResponses(weather);
+    try {
+      await navigate(page, "/");
+      await expect.poll(() => weather.requests).toBe(3);
+      await expect(shown(page).getByText("날씨를 불러오고 있어요…", { exact: true })).toBeAttached();
+      await expect(shown(page).getByText("18°", { exact: true })).toHaveCount(0);
+    } finally {
+      release();
+    }
+  });
+
+  test("응답이 오기 전에 화면을 나가면 이전 날씨를 유지한다", async ({ page }) => {
+    const weather = await openWeather(page);
+    const release = holdResponses(weather);
+    try {
+      await refreshButton(page).click();
+      await expect.poll(() => weather.requests).toBe(2);
+      await navigate(page, "/my");
+      await expect(shown(page)).toHaveCount(0);
+      await navigate(page, "/");
+      await expect.poll(() => weather.requests).toBe(3);
+      await expect(shown(page).getByText("18°", { exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+});
