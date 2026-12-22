@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import type { ApiError, ApiFailure } from "@/shared/api/client";
+import type { ApiError, ApiFailure, ApiSuccess } from "@/shared/api/client";
 import type { ErrorCode } from "@/shared/api/apiError";
 import type { RouteGeometry } from "@/shared/api/routeGeometry.types";
 import {
@@ -7,6 +7,8 @@ import {
   geometryFailureDecisionFor,
   loadedGeometryFor,
   loadedMapDataFrom,
+  mapDataFor,
+  nextGeometryPollFor,
   type LoadedMapData,
 } from "./routeMapResource";
 
@@ -248,5 +250,78 @@ describe("loadedMapDataFrom", () => {
     const retrying = failedMapDataFrom(null, identity, true);
 
     expect(loadedMapDataFrom(retrying, identity, loadedGeometryFor(geometryWith(), route)).retrying).toBe(false);
+  });
+});
+
+function succeeded(body: RouteGeometry): ApiSuccess<RouteGeometry> {
+  return {
+    ok: true,
+    body,
+    status: 200,
+    requestId: null,
+    clock: null,
+    lifetime: { noStore: false, maxAgeSeconds: 600, ageSeconds: 0 },
+  };
+}
+
+describe("nextGeometryPollFor", () => {
+  const preparing = geometryWith({ status: "UNAVAILABLE", reason: "GENERATION_PENDING", points: [], busStops: [] });
+
+  it("준비 중이면 1분 뒤 다시 조회하고, 표시할 수 있으면 멈춘다", () => {
+    expect(nextGeometryPollFor(route, succeeded(preparing), null)).toEqual({ kind: "again", delayMs: 60_000 });
+    expect(nextGeometryPollFor(route, succeeded(geometryWith()), null)).toEqual({ kind: "stop" });
+  });
+
+  it("판본 충돌이면 화면 복귀에도 다시 조회하지 않게 멈춘다", () => {
+    const conflict = contract(409, "REFERENCE_VERSION_CONFLICT");
+    expect(nextGeometryPollFor(route, conflict, succeeded(geometryWith()))).toEqual({ kind: "stop", final: true });
+  });
+
+  it("보여 주던 지도가 있으면 실패해도 다시 시도하지 않고, 없으면 1분 뒤 다시 시도한다", () => {
+    const timeout = failed({ kind: "timeout" });
+    expect(nextGeometryPollFor(route, timeout, succeeded(geometryWith()))).toEqual({ kind: "stop", final: false });
+    expect(nextGeometryPollFor(route, timeout, succeeded(preparing))).toEqual({ kind: "again", delayMs: 60_000 });
+    expect(nextGeometryPollFor(route, timeout, null)).toEqual({ kind: "again", delayMs: 60_000 });
+  });
+});
+
+describe("mapDataFor", () => {
+  const latestSuccess = { body: geometryWith(), clock: null, receivedAt: 0 };
+  const lifetime = { noStore: false, maxAgeSeconds: 600, ageSeconds: 0 };
+
+  it("조회를 멈춘 동안에는 같은 판본의 이전 데이터를 그대로 쓴다", () => {
+    const shown = readyMapData();
+    expect(mapDataFor(shown, route, { status: "idle" })).toBe(shown);
+    expect(mapDataFor(shown, { ...route, referenceVersionId: "13" }, { status: "idle" })).toBeNull();
+  });
+
+  it("같은 개정을 다시 받으면 지도 데이터 객체를 바꾸지 않는다", () => {
+    const shown = readyMapData();
+    const next = mapDataFor(shown, route, { status: "success", latestSuccess, lifetime });
+    expect(next?.resource).toBe(shown.resource);
+  });
+
+  it("판본 충돌이면 보여 주던 지도를 버리고 충돌 상태가 된다", () => {
+    const { failure } = contract(409, "REFERENCE_VERSION_CONFLICT");
+    expect(mapDataFor(readyMapData(), route, { status: "refetchError", failure, latestSuccess })).toMatchObject({
+      resource: { status: "conflict", data: null },
+    });
+  });
+
+  it("이전 데이터 없이 캐시의 직전 성공과 실패를 함께 받으면 직전 성공으로 지도를 그린다", () => {
+    const next = mapDataFor(null, route, { status: "refetchError", failure: { kind: "timeout" }, latestSuccess });
+    expect(next?.resource.status).toBe("ready");
+  });
+
+  it("응답 없이 실패하면 다시 시도할 수 있는지에 따라 재시도 중이나 오류가 된다", () => {
+    expect(mapDataFor(null, route, { status: "loadingError", failure: { kind: "timeout" } })).toMatchObject({
+      resource: { status: "retrying" },
+      retrying: true,
+    });
+    const { failure } = contract(404, "ROUTE_NOT_FOUND");
+    expect(mapDataFor(null, route, { status: "loadingError", failure })).toMatchObject({
+      resource: { status: "error" },
+      retrying: false,
+    });
   });
 });

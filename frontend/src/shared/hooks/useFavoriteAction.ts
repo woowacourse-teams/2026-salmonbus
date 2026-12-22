@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useApiWrite } from "@/shared/api/apiWrite";
 import type { ApiResult } from "@/shared/api/client";
 import { useResultHaptic } from "@/shared/haptic/haptic";
 import { useFavorites } from "./useFavorites";
@@ -16,31 +16,25 @@ interface FavoriteActionFailure {
 }
 
 export function useFavoriteAction() {
-  const active = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<FavoriteActionFailure | null>(null);
   const { reload } = useFavorites();
   const playResultHaptic = useResultHaptic();
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  async function run(
+  const write = useApiWrite<FavoriteOperation>(reload);
+  /** 쓰기가 끝나면 성공 여부를 돌려준다. 그 전에 컴포넌트가 사라지면 끝나지 않는다. */
+  function run(
     operation: () => Promise<ApiResult<unknown>>,
     { resultHaptic = false, kind }: FavoriteActionOptions,
   ): Promise<boolean> {
-    if (busy) return false;
-    setBusy(true);
-    setFailure(null);
-    const result = await operation();
-    if (result.ok) reload();
-    if (!active.current) return false;
-    setBusy(false);
-    if (!result.ok) setFailure({ operation: kind, message: favoriteErrorOf(result.failure, kind) });
-    if (resultHaptic) playResultHaptic(result.ok);
-    return result.ok;
+    if (write.pending) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      write.run({ operation, kind }, (ok) => {
+        if (resultHaptic) playResultHaptic(ok);
+        resolve(ok);
+      });
+    });
   }
-  return { run, busy, failure, error: failure?.message ?? null, clearError: () => setFailure(null) };
+  const failure: FavoriteActionFailure | null =
+    write.failed === null
+      ? null
+      : { operation: write.failed.kind, message: favoriteErrorOf(write.failed.failure, write.failed.kind) };
+  return { run, busy: write.pending, failure, error: failure?.message ?? null, clearError: write.clearFailure };
 }

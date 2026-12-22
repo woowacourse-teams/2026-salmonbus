@@ -124,7 +124,7 @@ test("정류장 타일 실패를 재시도하고 생성 대기 타일은 화면 
   for (const state of ["hidden", "visible"]) {
     await page.evaluate((visibilityState) => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibilityState });
-      document.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     }, state);
   }
   await expect(page.getByRole("button", { name: "판교역 API 정류장" })).toBeVisible();
@@ -1089,7 +1089,10 @@ test("홈 지도에서 정류장의 방면별 도착 시간을 보고 해당 판
   await expect(routeMap.getByRole("status")).toHaveCount(0);
   await expect(page.getByTestId("naver-polyline")).toHaveCount(0);
   api.data.geometry = readyGeometry;
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
   await expect(page.getByTestId("naver-polyline")).toHaveCount(2);
   expect(await canvas?.evaluate((node) => node.isConnected)).toBe(true);
   const list = page.getByRole("region", { name: "판정보드 정류장 목록", exact: true });
@@ -1518,4 +1521,312 @@ test("홈에서 노선도 탭을 누르기 시작하면 이동 전에 home-event
   await routeMapTab.click();
   await expectRouteNetwork(page);
   expect(feedRequests).toHaveLength(1);
+});
+
+test("홈 정류장 안내에서 받은 노선 응답으로 판정보드를 먼저 그린다", async ({ page, api }) => {
+  const stop = {
+    id: "20011",
+    name: "하행 중앙역",
+    point: pangyoPoint,
+    routes: [{ routeId, routeName: "3330", terminalName: "테스트 기점", direction: "DOWN" }],
+  };
+  api.data.arrivals = createStationArrivalsData(
+    new URL(`http://localhost/api/v2/stations/20011/arrivals?routeId=${routeId}&referenceVersionId=1&stopSequence=23`),
+    Date.parse(observedAt),
+    [
+      {
+        vehicleId: "bus-3",
+        remainingStops: 2,
+        forecast: { status: "AVAILABLE", seatAvailableProbability: 0.8, expectedSeats: 5 },
+      },
+    ],
+  );
+  await page.route("**/assets/home-events.json", (route) =>
+    route.fulfill({ json: { generatedAt: observedAt, events: [], stops: [stop], routePaths: [] } }),
+  );
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === apiPaths.watch,
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "하행 중앙역 정류장", exact: true }).click();
+  const routeLink = page
+    .getByRole("region", { name: "정류장 노선 안내", exact: true })
+    .getByRole("link", { name: /^3330/ });
+  await expect(routeLink.getByText("탑승 확률 높음", { exact: true })).toBeVisible();
+  expect(api.requests.watch).toBeGreaterThan(0);
+
+  hold = true;
+  try {
+    await routeLink.click();
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(
+      page
+        .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+        .locator("li[data-stop-sequence='23'] button[aria-expanded]"),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("실패한 정류장 타일은 1분 뒤 다시 조회하고 응답이 올 때까지 실패 안내를 유지한다", async ({ page }) => {
+  let attempts = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v2/stations/tiles/14/*/*", async (route) => {
+    const [x, y] = new URL(route.request().url()).pathname.split("/").slice(-2).map(Number);
+    if (x === 13976 && y === 6354) {
+      attempts += 1;
+      if (attempts === 1) return route.fulfill({ status: 503 });
+      await released;
+    }
+    return route.fulfill({
+      json: { tile: { zoom: 14, x, y }, coordinateSystem: "WGS84", status: "READY", stations: [] },
+    });
+  });
+  await page.goto("/");
+  const notice = page.getByText("주변 정류장을 모두 불러오지 못했어요.");
+  await expect(notice).toBeVisible();
+
+  try {
+    await page.clock.fastForward(60_000);
+    await expect.poll(() => attempts).toBe(2);
+    await page.clock.runFor(1);
+    await expect(notice).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(notice).toHaveCount(0);
+});
+
+test("새로고침한 날씨는 다른 화면에 다녀와도 새로고침 전 값으로 돌아가지 않는다", async ({ page }) => {
+  let temperature = 18;
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("https://api.open-meteo.com/**", async (route) => {
+    if (hold) {
+      held += 1;
+      await released;
+    }
+    return route.fulfill({
+      json: {
+        current: { temperature_2m: temperature, weather_code: 1, is_day: 1, time: observedAt.slice(0, 16) },
+      },
+    });
+  });
+  await page.goto("/");
+  const weather = page.getByRole("region", { name: "현재 지역 날씨" });
+  const refresh = weather.getByRole("button", { name: "지도 중심 날씨 새로고침" });
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
+  temperature = 25;
+  await refresh.click();
+  await expect(weather.getByText("25°", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => {
+    history.pushState({}, "", "/my");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(weather).toHaveCount(0);
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBe(1);
+    await expect(weather.getByText("25°", { exact: true })).toBeVisible();
+    await expect(refresh).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(refresh).toBeEnabled();
+});
+
+test("날씨를 새로고침하다 실패하면 이전 날씨 대신 실패를 알리고 다시 확인할 수 있다", async ({ page }) => {
+  let failing = false;
+  await page.route("https://api.open-meteo.com/**", (route) => (failing ? route.abort("failed") : route.fallback()));
+  await page.goto("/");
+  const weather = page.getByRole("region", { name: "현재 지역 날씨" });
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
+  failing = true;
+  await weather.getByRole("button", { name: "지도 중심 날씨 새로고침" }).click();
+  await expect(weather.getByText("날씨를 확인하지 못했어요", { exact: true })).toBeVisible();
+  failing = false;
+  await weather.getByRole("button", { name: "다시 확인", exact: true }).click();
+  await expect(weather.getByText("18°", { exact: true })).toBeVisible();
+});
+
+test.describe("날씨를 직접 새로고침한 뒤", () => {
+  const shown = (page: Page) => page.getByRole("region", { name: "현재 지역 날씨" });
+  const refreshButton = (page: Page) => shown(page).getByRole("button", { name: "지도 중심 날씨 새로고침" });
+  const navigate = (page: Page, path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+
+  async function openWeather(page: Page) {
+    const weather = { temperature: 18, failing: false, requests: 0, held: null as Promise<void> | null };
+    await page.route("https://api.open-meteo.com/**", async (route) => {
+      weather.requests += 1;
+      const { temperature, failing, held } = weather;
+      await held;
+      if (failing) return route.abort("failed");
+      return route.fulfill({
+        json: {
+          current: { temperature_2m: temperature, weather_code: 1, is_day: 1, time: observedAt.slice(0, 16) },
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(shown(page).getByText("18°", { exact: true })).toBeVisible();
+    return weather;
+  }
+
+  function holdResponses(weather: { held: Promise<void> | null }) {
+    let release!: () => void;
+    weather.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return release;
+  }
+
+  test("자동 재조회가 실패해도 새로고침한 날씨를 유지한다", async ({ page }) => {
+    const weather = await openWeather(page);
+    weather.temperature = 25;
+    await refreshButton(page).click();
+    await expect(shown(page).getByText("25°", { exact: true })).toBeVisible();
+
+    weather.failing = true;
+    const failed = page.waitForEvent("requestfailed", (request) => request.url().includes("open-meteo.com"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await failed;
+    await expect(refreshButton(page)).toBeEnabled();
+    await expect(shown(page).getByText("25°", { exact: true })).toBeVisible();
+  });
+
+  test("실패했으면 다른 화면에 다녀와도 새로고침 전 날씨를 보여 주지 않는다", async ({ page }) => {
+    const weather = await openWeather(page);
+    weather.failing = true;
+    await refreshButton(page).click();
+    await expect(shown(page).getByText("날씨를 확인하지 못했어요", { exact: true })).toBeVisible();
+
+    await navigate(page, "/my");
+    await expect(shown(page)).toHaveCount(0);
+    weather.failing = false;
+    const release = holdResponses(weather);
+    try {
+      await navigate(page, "/");
+      await expect.poll(() => weather.requests).toBe(3);
+      await expect(shown(page).getByText("날씨를 불러오고 있어요…", { exact: true })).toBeAttached();
+      await expect(shown(page).getByText("18°", { exact: true })).toHaveCount(0);
+    } finally {
+      release();
+    }
+  });
+
+  test("응답이 오기 전에 화면을 나가면 이전 날씨를 유지한다", async ({ page }) => {
+    const weather = await openWeather(page);
+    const release = holdResponses(weather);
+    try {
+      await refreshButton(page).click();
+      await expect.poll(() => weather.requests).toBe(2);
+      await navigate(page, "/my");
+      await expect(shown(page)).toHaveCount(0);
+      await navigate(page, "/");
+      await expect.poll(() => weather.requests).toBe(3);
+      await expect(shown(page).getByText("18°", { exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+});
+
+test("시간이 지나 다시 연 정류장은 새 응답이 오기 전까지 이전 버스의 거리와 확률을 보여 주지 않는다", async ({
+  page,
+}) => {
+  const stationId = "206000532";
+  let held: Promise<void> | null = null;
+  let release!: () => void;
+  let requests = 0;
+  await page.route("**/api/v2/stations/tiles/14/*/*", (route) => {
+    const [x, y] = new URL(route.request().url()).pathname.split("/").slice(-2).map(Number);
+    const stations =
+      x === 13976 && y === 6354
+        ? [{ stationId, name: "판교역 API", point: { x: pangyoPoint[0], y: pangyoPoint[1] } }]
+        : [];
+    return route.fulfill({
+      json: { tile: { zoom: 14, x, y }, coordinateSystem: "WGS84", status: "READY", stations },
+    });
+  });
+  await page.route(`**/api/v2/stations/${stationId}`, async (route) => {
+    requests += 1;
+    await held;
+    return route.fulfill({
+      headers: { date: new Date(observedAt).toUTCString() },
+      json: {
+        stationId,
+        generatedAt: observedAt,
+        status: "READY",
+        reason: null,
+        snapshot: { staleAt: "2026-09-16T08:01:00+09:00" },
+        refresh: { status: "IDLE", suggestedRefreshAt: "2026-09-16T08:01:00+09:00" },
+        routes: [
+          {
+            routeId,
+            name: "3330",
+            supported: true,
+            service: { matchStatus: "MATCHED", direction: "UP" },
+            arrivals: [
+              {
+                positionSource: "BOARD",
+                remainingStops: 1,
+                eta: { status: "UNAVAILABLE" },
+                forecast: { status: "AVAILABLE", seatAvailableProbability: 0.9 },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  const pin = page.getByRole("button", { name: "판교역 API 정류장" });
+  const sheet = page.getByRole("region", { name: "정류장 노선 안내" });
+  await pin.press("Enter");
+  await expect(sheet.getByText("1정류장 전", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "정류장 안내 닫기" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.clock.fastForward(120_000);
+
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await pin.press("Enter");
+    await expect.poll(() => requests).toBe(2);
+    await expect(sheet.getByTestId("stop-route-skeleton").first()).toBeVisible();
+    await expect(sheet.getByText("1정류장 전", { exact: true })).toHaveCount(0);
+    await expect(sheet.getByText("탑승 확률 높음", { exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(sheet.getByText("1정류장 전", { exact: true })).toBeVisible();
 });

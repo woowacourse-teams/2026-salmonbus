@@ -1,96 +1,60 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { REQUEST_DISPOSED } from "@/shared/api/cancellation";
+import { useMemo, useState } from "react";
+import { usePolledRefetch, usePolledResources, type PolledQuery } from "@/shared/api/polledQuery";
+import { nextPollFrom } from "@/shared/api/pollSchedule";
+import { latestSuccessOf } from "@/shared/api/polledResource";
 import { fetchStationTile, type StationTileResult } from "@/shared/api/stationMap.api";
 import type { HomeStop } from "./homeMapData";
 
+const PENDING_TILE_POLL_DELAY_MS = 15_000;
+
+function stationTileQuery(tile: string): PolledQuery<StationTileResult> {
+  return {
+    queryKey: ["stationTile", tile],
+    request: (signal) => fetchStationTile(tile, signal),
+    nextPoll: (result) => {
+      if (!result.ok) return nextPollFrom(result);
+      return result.body.status === "PENDING"
+        ? { kind: "again", delayMs: PENDING_TILE_POLL_DELAY_MS }
+        : { kind: "stop", final: true };
+    },
+  };
+}
+
 export function useHomeStations(tileKey: string) {
-  const tiles = useMemo(() => (tileKey ? tileKey.split(",") : []), [tileKey]);
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
-  const [results, setResults] = useState<Record<string, StationTileResult>>({});
-  const [failedScope, setFailedScope] = useState<string[] | null>(null);
-  const retryFailed = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (tiles.length === 0 || catalogUnavailable) return;
-    const controller = new AbortController();
-    const pending = new Set(tiles);
-    const failed = new Set<string>();
-    const timers = new Set<number>();
-
-    function clearTimers() {
-      timers.forEach((timer) => window.clearTimeout(timer));
-      timers.clear();
-    }
-
-    async function load(tile: string) {
-      if (controller.signal.aborted || document.visibilityState !== "visible" || !pending.delete(tile)) return;
-      const result = await fetchStationTile(tile, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!result.ok) {
-        if (result.failure.kind === "contract" && result.failure.error.code === "ENDPOINT_NOT_FOUND") {
-          setCatalogUnavailable(true);
-          controller.abort(REQUEST_DISPOSED);
-          clearTimers();
-        } else {
-          failed.add(tile);
-          setFailedScope(tiles);
-        }
-        return;
-      }
-      setResults((current) => ({
-        ...Object.fromEntries(Object.entries(current).filter(([key]) => tiles.includes(key))),
-        [tile]: result.body,
-      }));
-      if (result.body.status === "PENDING") {
-        pending.add(tile);
-        if (document.visibilityState === "visible") {
-          const timer = window.setTimeout(() => {
-            timers.delete(timer);
-            void load(tile);
-          }, 15_000);
-          timers.add(timer);
-        }
-      }
-    }
-
-    function resumePending() {
-      clearTimers();
-      pending.forEach((tile) => void load(tile));
-    }
-
-    retryFailed.current = () => {
-      failed.forEach((tile) => {
-        pending.add(tile);
-        void load(tile);
-      });
-      failed.clear();
-      setFailedScope(null);
-    };
-    document.addEventListener("visibilitychange", resumePending);
-    resumePending();
-
-    return () => {
-      controller.abort(REQUEST_DISPOSED);
-      clearTimers();
-      document.removeEventListener("visibilitychange", resumePending);
-      retryFailed.current = null;
-    };
-  }, [tiles, catalogUnavailable]);
+  const queries = useMemo(
+    () => (tileKey && !catalogUnavailable ? tileKey.split(",").map(stationTileQuery) : []),
+    [tileKey, catalogUnavailable],
+  );
+  const resources = usePolledResources(queries);
+  const refetch = usePolledRefetch();
+  const failed = queries.flatMap((query, index) => {
+    const resource = resources[index];
+    return resource?.status === "loadingError" || resource?.status === "refetchError"
+      ? [{ query, failure: resource.failure }]
+      : [];
+  });
+  if (
+    !catalogUnavailable &&
+    failed.some(({ failure }) => failure.kind === "contract" && failure.error.code === "ENDPOINT_NOT_FOUND")
+  ) {
+    setCatalogUnavailable(true);
+  }
 
   const stops = useMemo(() => {
     const stopsById = new Map<string, HomeStop>();
-    for (const tile of tiles) {
-      for (const { stationId, name, point } of results[tile]?.stations ?? []) {
+    for (const resource of resources) {
+      for (const { stationId, name, point } of latestSuccessOf(resource)?.body.stations ?? []) {
         stopsById.set(stationId, { id: stationId, name, point: [point.x, point.y], routes: [], source: "station-api" });
       }
     }
     return [...stopsById.values()];
-  }, [results, tiles]);
+  }, [resources]);
 
   return {
     stops,
     catalogUnavailable,
-    hasError: !catalogUnavailable && failedScope === tiles,
-    retry: () => retryFailed.current?.(),
+    hasError: !catalogUnavailable && failed.length > 0,
+    retry: () => failed.forEach(({ query }) => refetch(query)),
   };
 }

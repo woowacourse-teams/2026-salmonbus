@@ -53,8 +53,7 @@ export function FavoriteEditor({ onClose, initialGroupId, initialFavorites }: Fa
   const [renaming, setRenaming] = useState(false);
   const [partial, setPartial] = useState(false);
   const canDeleteGroup = draft.length > 1;
-  const [revision, retry] = useState(0);
-  const { resource: summaries, requestState } = useHomeFavorites({ kind: "all" }, revision);
+  const { resource: summaries, requestState, retry } = useHomeFavorites({ kind: "all" });
   const loadFailed = summaries.status === "loadingError";
   const favorites =
     latestSuccessOf(summaries)?.body.groups.flatMap((candidate) => candidate.favorites) ?? initialFavorites ?? [];
@@ -151,7 +150,7 @@ export function FavoriteEditor({ onClose, initialGroupId, initialFavorites }: Fa
       <h2 className={visuallyHidden}>즐겨찾기 편집</h2>
       {loadFailed && (
         <div className={styles.loadError}>
-          <FavoritesNotice resource={summaries} requestState={requestState} onRetry={() => retry((value) => value + 1)}>
+          <FavoritesNotice resource={summaries} requestState={requestState} onRetry={retry}>
             {({ retry, retrying }) => (
               <div className={styles.loadNotice}>
                 <p className={common.error} role="alert">
@@ -247,7 +246,7 @@ export function FavoriteEditor({ onClose, initialGroupId, initialFavorites }: Fa
           </p>
         )}
         {summaries.status === "refetchError" && (
-          <FavoritesNotice resource={summaries} requestState={requestState} onRetry={() => retry((value) => value + 1)}>
+          <FavoritesNotice resource={summaries} requestState={requestState} onRetry={retry}>
             {({ message, retry, retrying }) => (
               <div>
                 <p className={common.error} role="alert">

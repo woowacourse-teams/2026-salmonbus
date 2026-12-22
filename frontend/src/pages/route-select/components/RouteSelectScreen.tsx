@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useReducer, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import { matchPath, useLocation, useOutlet } from "react-router";
 import { Brand } from "@/shared/components/Brand";
 import { BottomNavigation } from "@/shared/components/BottomNavigation";
 import type { FavoriteGroup, HomeFavorites } from "@/shared/api/favorites.types";
-import type { PolledRequest } from "@/shared/api/usePolledRequest";
+import type { PolledRequest } from "@/shared/api/polledQuery";
 import type { BoardSheetDirection } from "@/shared/bottom-sheet/boardSheetPolicy";
 import { useFavorites, useHomeFavorites } from "@/shared/hooks/useFavorites";
 import { MapFlowSurfaceContext, NativeMapFlowContext, type MapFlowSurfaceState } from "@/shared/map/mapFlowSurface";
@@ -103,10 +103,8 @@ export function RouteSelectScreen({
   } | null>(null);
   const currentSheet = sheet?.key === location.key ? sheet : null;
   const selectedStop = currentSheet?.station?.stop ?? null;
-  const [summaryRevision, retrySummary] = useReducer((value: number) => value + 1, 0);
-  const summary = useHomeFavorites(
+  const { retry: retrySummary, ...summary } = useHomeFavorites(
     isFavorites && favoriteGroup && selectedStop === null ? { kind: "group", groupId: favoriteGroup.id } : null,
-    summaryRevision,
   );
   const [mapTransition, setMapTransition] = useState<FavoriteMapTransition | null>(null);
   const mapGroup =
@@ -354,7 +352,14 @@ export function RouteSelectScreen({
               <HomeStopRoutes stop={selectedStop} sheetSnap={snap === "collapsed" ? "detail" : snap} />
             ) : isHome ? (
               snap !== "collapsed" && (
-                <HomeOverview point={weatherPoint} stops={stops} onRefresh={() => setWeatherPoint(mapCenter.current)} />
+                <HomeOverview
+                  point={weatherPoint}
+                  stops={stops}
+                  onRefresh={() => {
+                    setWeatherPoint(mapCenter.current);
+                    return mapCenter.current;
+                  }}
+                />
               )
             ) : (
               outlet

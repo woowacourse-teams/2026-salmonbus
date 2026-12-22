@@ -32,6 +32,13 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
+          paths: [
+            {
+              name: "@tanstack/react-query",
+              message:
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api의 polledQuery와 apiWrite를 쓰세요.",
+            },
+          ],
           patterns: [
             {
               group: ["@/pages/**", "@/features/**"],
@@ -45,6 +52,29 @@ export default tseslint.config(
   },
   {
     files: ["src/shared/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@tanstack/react-query",
+              message:
+                "TanStack Query는 src/shared/api와 src/app에서만 가져오세요. 화면과 공용 Hook은 @/shared/api의 polledQuery와 apiWrite를 쓰세요.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@/app/**", "@/pages/**", "@/features/**"],
+              message: "shared/는 app, pages, features에 의존할 수 없습니다.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/shared/api/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

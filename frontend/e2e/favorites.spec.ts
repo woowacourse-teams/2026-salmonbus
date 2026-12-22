@@ -80,7 +80,10 @@ for (const screen of ["selection", "editor"] as const) {
         await test.step("그룹 목록 갱신 실패에도 미저장 선택과 저장 동작을 유지한다", async () => {
           await choice.uncheck();
           failed = true;
-          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("offline"));
+            window.dispatchEvent(new Event("online"));
+          });
           await expect(dialog.getByText("즐겨찾기를 갱신하지 못했어요.", { exact: true })).toBeVisible();
           await expect(choice).not.toBeChecked();
           await expect(dialog.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
@@ -97,7 +100,10 @@ for (const screen of ["selection", "editor"] as const) {
           const groups = editor.getByRole("list", { name: "그룹 순서", exact: true }).getByRole("listitem");
           await expect(groups.first()).toContainText("통학");
           failed = true;
-          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("offline"));
+            window.dispatchEvent(new Event("online"));
+          });
           await expect(editor.getByRole("alert")).toHaveText("즐겨찾기를 갱신하지 못했어요.");
           await expect(editor.locator("[data-group-drop-zone]")).toBeVisible();
           await expect(editor.getByText(stop.name, { exact: true })).toBeVisible();
@@ -134,7 +140,7 @@ test("비회원은 즐겨찾기를 요청하지 않고 로그인 후 조회를 �
   await page.clock.fastForward(120_000);
   await page.evaluate(() => {
     window.dispatchEvent(new Event("online"));
-    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
   expect(favorites.requests).toHaveLength(0);
 
@@ -170,7 +176,10 @@ test("회원이 탭으로 돌아왔을 때 세션 조회가 실패해도 즐겨�
 
   // 비회원 화면으로 바뀌면 즐겨찾기를 다시 조회하지 않아서, 새로 저장된 정류장이 보이지 않는다.
   favorites.groups[0]!.favorites.push(storedFavorite({ routeId, stopId: second!.stopId, direction: "UP" }, 4));
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
   await expect(cards.getByText(second!.name, { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "내 정류장을 저장해 보세요", exact: true })).toHaveCount(0);
 });
@@ -657,4 +666,156 @@ test("갱신 실패 중 도착 예정 시간이 지나면 시간을 감추고 �
   await expect(panel.getByText("도착 시 7석 예상해요", { exact: true })).toBeVisible();
   await expect(page.getByText("즐겨찾기를 불러오지 못했어요", { exact: true })).toHaveCount(0);
   expect(favorites.groups[0]!.favorites).toHaveLength(1);
+});
+
+test("판정 보드에서 해제한 즐겨찾기는 탭으로 돌아와 응답을 기다리는 동안에도 보이지 않는다", async ({
+  page,
+  favorites,
+  api,
+}) => {
+  const stop = api.data.watch.stops.find((item) => item.direction === "UP" && item.boardingAllowed)!;
+  favorites.groups[0]!.favorites = [storedFavorite({ routeId, stopId: stop.stopId, direction: "UP" })];
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites",
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await page.goto("/favorites");
+  const card = page.getByRole("tabpanel").getByText(stop.name, { exact: true });
+  await expect(card).toBeVisible();
+
+  await page.evaluate((path) => {
+    history.pushState({}, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/routes/${routeId}`);
+  const star = page.getByRole("button", { name: `${stop.name} 즐겨찾기`, exact: true });
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(page.getByRole("tabpanel")).toBeVisible();
+    await expect(card).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("다른 탭에서 계정을 바꿨다가 되돌려도 다른 계정의 즐겨찾기가 보이지 않는다", async ({
+  page,
+  auth,
+  favorites,
+  api,
+}) => {
+  const [mine, theirs] = api.data.watch.stops.filter((stop) => stop.direction === "UP" && stop.boardingAllowed);
+  const groupsWith = (id: string, stopId: string) => [
+    { id, name: "즐겨찾기", favorites: [storedFavorite({ routeId, stopId, direction: "UP" })] },
+  ];
+  const me = auth.member!;
+  const myGroups = groupsWith(defaultGroupId, mine!.stopId);
+  const theirGroups = groupsWith(secondGroupId, theirs!.stopId);
+  let favoritesHeld: Promise<void> | null = null;
+  let sessionHeld: Promise<void> | null = null;
+  let groupRequests = 0;
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites" || url.pathname === "/api/me/favorite-groups",
+    async (route) => {
+      if (new URL(route.request().url()).pathname.endsWith("-groups")) groupRequests += 1;
+      await favoritesHeld;
+      await route.fallback();
+    },
+  );
+  await page.route("**/api/auth/session", async (route) => {
+    await sessionHeld;
+    await route.fallback();
+  });
+  const returnToTab = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+
+  favorites.groups = myGroups;
+  await page.goto("/favorites");
+  const cards = page.getByRole("tabpanel");
+  await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
+
+  // 쿠키의 계정은 바뀌었는데 화면이 아직 이전 계정으로 아는 동안 즐겨찾기 응답이 먼저 온다.
+  let releaseSession!: () => void;
+  sessionHeld = new Promise((resolve) => (releaseSession = resolve));
+  auth.member = { ...me, id: "00000000-0000-4000-8000-000000000002" };
+  favorites.groups = theirGroups;
+  await returnToTab();
+  await expect(cards.getByText(theirs!.name, { exact: true })).toBeVisible();
+  releaseSession();
+  sessionHeld = null;
+  await expect.poll(() => groupRequests).toBe(3);
+  await expect(cards.getByText(theirs!.name, { exact: true })).toBeVisible();
+
+  let releaseFavorites!: () => void;
+  favoritesHeld = new Promise((resolve) => (releaseFavorites = resolve));
+  auth.member = me;
+  favorites.groups = myGroups;
+  try {
+    await returnToTab();
+    await expect.poll(() => groupRequests).toBe(5);
+    await expect(cards.getByText(theirs!.name, { exact: true })).toHaveCount(0);
+  } finally {
+    releaseFavorites();
+  }
+  await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
+});
+
+test("시간이 지나 돌아온 즐겨찾기는 새 응답이 오기 전까지 이전 버스 정보를 보여 주지 않는다", async ({
+  page,
+  favorites,
+  api,
+}) => {
+  const stop = api.data.watch.stops.find((item) => item.direction === "UP" && item.boardingAllowed)!;
+  favorites.groups[0]!.favorites = [storedFavorite({ routeId, stopId: stop.stopId, direction: "UP" })];
+  let held: Promise<void> | null = null;
+  let release!: () => void;
+  let requests = 0;
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites",
+    async (route) => {
+      requests += 1;
+      await held;
+      await route.fallback();
+    },
+  );
+  await page.goto("/favorites");
+  const bus = page.getByRole("tabpanel").getByText("3정류장 전", { exact: true });
+  await expect(bus).toBeVisible();
+  await page.evaluate(() => {
+    history.pushState({}, "", "/my");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(bus).toHaveCount(0);
+  await page.clock.fastForward(120_000);
+
+  const before = requests;
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => requests).toBeGreaterThan(before);
+    await expect(page.getByRole("tabpanel")).toBeAttached();
+    await expect(bus).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(bus).toBeVisible();
 });

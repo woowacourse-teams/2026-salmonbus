@@ -416,7 +416,10 @@ test("생성 중 지도는 형식이 잘못된 갱신 응답에도 선택을 유
 
   malformed = false;
   api.data.geometry = { ...readyGeometry, geometryRevision: "b".repeat(64) };
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
   await expect(map(page).getByTestId("naver-polyline")).toHaveCount(2);
   await page.clock.runFor(48);
   const upSequences = stopSequences(api.data.watch.stops, "UP");
@@ -456,7 +459,7 @@ test("탭 복귀 후 형상 재확인이 503이면 기존 지도를 유지하고
 
   api.mode.geometry = { status: 503 };
   const revalidation = page.waitForResponse((response) => new URL(response.url()).pathname === apiPaths.geometry);
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
   const response = await revalidation;
   expect(response.status()).toBe(503);
   await response.finished();

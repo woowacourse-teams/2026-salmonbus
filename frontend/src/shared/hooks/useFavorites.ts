@@ -1,8 +1,13 @@
 import { createContext, useContext } from "react";
-import { fetchHomeFavorites } from "@/shared/api/favorites.api";
-import type { FavoriteGroup, FavoriteGroups } from "@/shared/api/favorites.types";
+import { homeFavoritesQuery } from "@/shared/api/favorites.query";
+import type { FavoriteGroup, FavoriteGroups, HomeFavorites } from "@/shared/api/favorites.types";
+import {
+  usePolledQuery,
+  usePolledRefetch,
+  type PolledRequest,
+  type PolledRequestState,
+} from "@/shared/api/polledQuery";
 import type { PolledResource } from "@/shared/api/polledResource";
-import { usePolledRequest, type PolledRequestState } from "@/shared/api/usePolledRequest";
 import type { AuthState } from "./useAuth";
 
 export interface FavoritesContextValue {
@@ -12,7 +17,6 @@ export interface FavoritesContextValue {
   requestState: PolledRequestState;
   groups: FavoriteGroup[];
   reload: () => void;
-  revision: number;
 }
 
 export const FavoritesContext = createContext<FavoritesContextValue | null>(null);
@@ -25,15 +29,20 @@ export function useFavorites() {
 
 export type HomeFavoritesSelection = { kind: "all" } | { kind: "group"; groupId: string };
 
-export function useHomeFavorites(selection: HomeFavoritesSelection | null, revision = 0) {
-  const { memberId, revision: groupRevision } = useFavorites();
-  const key =
+export function useHomeFavorites(
+  selection: HomeFavoritesSelection | null,
+): PolledRequest<HomeFavorites> & { retry: () => void } {
+  const { memberId } = useFavorites();
+  const refetch = usePolledRefetch();
+  const query =
     memberId === null || selection === null
       ? null
-      : JSON.stringify([memberId, selection.kind, selection.kind === "group" ? selection.groupId : null]);
-  return usePolledRequest(
-    (_, signal) => fetchHomeFavorites(selection?.kind === "group" ? selection.groupId : undefined, signal),
-    key,
-    `${groupRevision}:${revision}`,
-  );
+      : homeFavoritesQuery(memberId, selection.kind === "group" ? selection.groupId : undefined);
+  const request = usePolledQuery(query);
+  return {
+    ...request,
+    retry: () => {
+      if (query !== null) refetch(query);
+    },
+  };
 }

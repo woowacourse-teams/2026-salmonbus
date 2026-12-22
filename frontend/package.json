@@ -38,6 +38,7 @@
   "dependencies": {
     "@amplitude/unified": "^1.1.29",
     "@sentry/react": "^11.4.0",
+    "@tanstack/react-query": "^5.108.9",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^8.3.0"

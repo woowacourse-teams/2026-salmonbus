@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { latestSuccessOf } from "@/shared/api/polledResource";
 import type { Direction } from "@/shared/api/routeForecast.types";
-import { fetchRouteGeometry } from "@/shared/api/routeGeometry.api";
-import { usePolledRequest } from "@/shared/api/usePolledRequest";
+import { usePolledResource } from "@/shared/api/polledQuery";
 import type { MapFlowSurface } from "@/shared/map/mapFlowSurface";
 import { createNaverRouteOverview, type RouteMapAdapter } from "../../verdict-board/map/naverMapAdapter";
 import { routeGeometryMapDataFor } from "../../verdict-board/map/routeGeometryMapData";
 import { fullPathForDisplay } from "../../verdict-board/map/routeMapGeometry";
-import { nextGeometryPollFrom, overviewPathsOf } from "./favoriteMapRoutes";
+import { favoriteMapGeometryQuery, overviewPathsOf } from "./favoriteMapRoutes";
 import type { Point } from "./homeMapData";
 
 interface FavoriteMapRouteProps extends MapFlowSurface {
@@ -17,12 +16,7 @@ interface FavoriteMapRouteProps extends MapFlowSurface {
 }
 
 export function useFavoriteMapGeometry(routeId: string) {
-  const { resource: geometry } = usePolledRequest(
-    (id, signal) => fetchRouteGeometry(id, { signal }),
-    routeId,
-    0,
-    nextGeometryPollFrom,
-  );
+  const geometry = usePolledResource(favoriteMapGeometryQuery(routeId));
   const shape = latestSuccessOf(geometry)?.body;
   const data = useMemo(
     () =>

@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
 import { fetchNotificationSettings } from "@/shared/api/notifications.api";
-import type { NotificationSetting, NotificationSettingChange } from "@/shared/api/notifications.types";
+import type {
+  NotificationSetting,
+  NotificationSettingChange,
+  NotificationSettings,
+} from "@/shared/api/notifications.types";
+import { memberQueryKey } from "@/shared/api/memberQueryKey";
+import { usePolledBodyUpdate, usePolledResource, type PolledQuery } from "@/shared/api/polledQuery";
+import { latestSuccessOf } from "@/shared/api/polledResource";
 import { sameFavorite } from "@/shared/utils/favoritePolicy";
-
-type SettingsLoad = { status: "loading" | "failed" } | { status: "ready"; settings: NotificationSetting[] };
+import { useAuth } from "./useAuth";
 
 export type NotificationSettingsState =
   | { status: "unsupported" | "loading" | "failed" }
@@ -21,26 +26,26 @@ export function notificationSettingsWith(
   return [...settings.filter((candidate) => !sameFavorite(candidate, change.saved)), change.saved];
 }
 
-export function useNotificationSettings(enabled: boolean): NotificationSettingsState {
-  const [load, setLoad] = useState<SettingsLoad>({ status: "loading" });
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    void fetchNotificationSettings(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setLoad(result.ok ? { status: "ready", settings: result.body.settings } : { status: "failed" });
-    });
-    return () => controller.abort();
-  }, [enabled]);
-  if (!enabled) return { status: "unsupported" };
-  if (load.status !== "ready") return load;
+function notificationSettingsQuery(memberId: string | null): PolledQuery<NotificationSettings> {
   return {
-    ...load,
+    queryKey: memberQueryKey(memberId, "notificationSettings"),
+    request: (signal) => fetchNotificationSettings(signal),
+    nextPoll: () => ({ kind: "stop" }),
+  };
+}
+
+export function useNotificationSettings(enabled: boolean): NotificationSettingsState {
+  const { state: auth } = useAuth();
+  const query = notificationSettingsQuery(auth.status === "authenticated" ? auth.member.id : null);
+  const resource = usePolledResource(enabled ? query : null);
+  const updateBody = usePolledBodyUpdate();
+  if (!enabled) return { status: "unsupported" };
+  const latest = latestSuccessOf(resource);
+  if (latest === null) return { status: resource.status === "loadingError" ? "failed" : "loading" };
+  return {
+    status: "ready",
+    settings: latest.body.settings,
     applySettingChange: (change) =>
-      setLoad((current) =>
-        current.status === "ready"
-          ? { status: "ready", settings: notificationSettingsWith(current.settings, change) }
-          : current,
-      ),
+      updateBody(query, (current) => ({ settings: notificationSettingsWith(current.settings, change) })),
   };
 }

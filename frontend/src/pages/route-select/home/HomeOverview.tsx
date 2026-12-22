@@ -17,12 +17,12 @@ function greetingFor(now: number): string {
   return "오늘 하루도 고생 많으셨어요.";
 }
 
-export function HomeOverview({ point, stops, onRefresh }: { point: Point; stops: HomeStop[]; onRefresh: () => void }) {
+export function HomeOverview({ point, stops, onRefresh }: { point: Point; stops: HomeStop[]; onRefresh: () => Point }) {
   const { state: auth } = useAuth();
   const nickname = auth.status === "authenticated" ? auth.member.nickname.trim() : "";
   const [now, setNow] = useState(Date.now);
-  const [revision, retry] = useReducer((value: number) => value + 1, 0);
-  const { weather, backgroundKind, loading } = useHomeWeather(point, revision);
+  const [revision, countRefresh] = useReducer((value: number) => value + 1, 0);
+  const { weather, backgroundKind, loading, refresh } = useHomeWeather(point);
   const [area, setArea] = useState<{ point: Point; label: string | null } | null>(null);
 
   useEffect(() => {
@@ -55,8 +55,8 @@ export function HomeOverview({ point, stops, onRefresh }: { point: Point; stops:
         areaLabel={areaLabel}
         now={now}
         onRefresh={() => {
-          onRefresh();
-          retry();
+          refresh(onRefresh());
+          countRefresh();
         }}
       />
     </div>

@@ -19,6 +19,8 @@ export function boardNoticeLabel(notice: BoardNotice): string {
   switch (notice.kind) {
     case "noVehiclesInService":
       return NO_INCOMING_VEHICLE_NOTICE;
+    case "refreshing":
+      return LOADING_NOTICE;
     case "expired":
     case "refreshFailed":
       return notice.observedClock === null

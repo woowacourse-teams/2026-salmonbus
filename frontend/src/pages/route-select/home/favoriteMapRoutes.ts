@@ -1,6 +1,8 @@
 import type { ApiResult } from "@/shared/api/client";
+import type { PolledQuery } from "@/shared/api/polledQuery";
 import { nextPollFrom, type PollDecision } from "@/shared/api/pollSchedule";
 import type { Direction } from "@/shared/api/routeForecast.types";
+import { fetchRouteGeometry } from "@/shared/api/routeGeometry.api";
 import type { RouteGeometry } from "@/shared/api/routeGeometry.types";
 import type { GeoCoordinate, RouteMapData } from "../../verdict-board/map/routeMapModel";
 import type { Point } from "./homeMapData";
@@ -21,6 +23,14 @@ export function nextGeometryPollFrom(result: ApiResult<RouteGeometry>): PollDeci
   return result.ok && result.body.reason !== "GENERATION_PENDING" && result.body.reason !== "NOT_COLLECTED"
     ? { kind: "stop" }
     : nextPollFrom(result);
+}
+
+export function favoriteMapGeometryQuery(routeId: string): PolledQuery<RouteGeometry> {
+  return {
+    queryKey: ["routeGeometry", "favoriteMap", routeId],
+    request: (signal) => fetchRouteGeometry(routeId, { signal }),
+    nextPoll: nextGeometryPollFrom,
+  };
 }
 
 /** 지도를 화면에 맞출 때 쓰는 경로. 방향별 경로에 전체 경로를 더하고, 점이 하나뿐인 경로는 뺀다. */

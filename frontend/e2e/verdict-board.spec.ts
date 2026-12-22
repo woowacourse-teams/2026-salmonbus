@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { apiPaths, pollIntervalMs, targetStopNames } from "./fixtures/mock-data";
+import { apiPaths, pollIntervalMs, routeId, targetStopNames } from "./fixtures/mock-data";
 import { test, expect } from "./fixtures/api";
 import { selectRoute } from "./utils/route-select";
 import { openBoard, targetRow, targetStop } from "./utils/verdict-board";
@@ -237,7 +237,7 @@ test("화면이 숨은 동안에는 연결이 돌아와도 요청하지 않고 �
 async function setVisibility(page: Page, visibility: DocumentVisibilityState) {
   await page.evaluate((state) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   }, visibility);
 }
 
@@ -359,4 +359,99 @@ test("운행 시간인데 도는 차량이 없으면 지도와 정류장 목록�
     "지금 오는 차량이 없어요",
   );
   await expect(page.getByText("현재는 운행시간이 아닙니다", { exact: true })).not.toBeVisible();
+});
+
+test("판정 보드에 다시 들어오면 응답을 기다리는 동안에도 직전 내용을 먼저 보여 준다", async ({ page }) => {
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname.endsWith("/watch"),
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await openBoard(page);
+  await expect(targetStop(page, "UP")).toBeVisible();
+
+  await page.evaluate(() => {
+    history.pushState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(targetStop(page, "UP")).toHaveCount(0);
+
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(targetStop(page, "UP")).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("만료된 응답으로 다시 들어오면 새 응답을 기다리는 동안 실패가 아니라 불러오는 중이라고 알린다", async ({
+  page,
+  api,
+}) => {
+  const receivedAt = await page.evaluate(() => Date.now());
+  api.data.watch.staleAt = new Date(receivedAt + 60_000).toISOString();
+  let hold = false;
+  let held = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === apiPaths.watch,
+    async (route) => {
+      if (hold) {
+        held += 1;
+        await released;
+      }
+      await route.fallback();
+    },
+  );
+  await openBoard(page);
+  await page.evaluate(() => {
+    history.pushState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(targetStop(page, "UP")).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+
+  hold = true;
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(targetStop(page, "UP")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "불러오는 중이에요" })).toBeVisible();
+    await expect(page.getByText(/새 정보를 불러오지 못했어요/)).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("오프라인으로 앱을 켰어도 연결이 돌아오면 재시도 시각을 기다리지 않고 바로 조회한다", async ({ page, api }) => {
+  await page.addInitScript(() => {
+    let onLine = false;
+    window.addEventListener("online", () => {
+      onLine = true;
+    });
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => onLine });
+  });
+  api.mode.watch = "network-error";
+  await page.goto(`/routes/${routeId}`);
+  await expect(page.getByText("노선 정보를 불러오지 못했어요", { exact: true })).toBeVisible();
+
+  api.mode.watch = "success";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(targetStop(page, "UP")).toBeVisible();
 });
