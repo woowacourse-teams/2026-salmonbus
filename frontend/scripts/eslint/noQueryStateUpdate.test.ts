@@ -102,4 +102,60 @@ function useInfo() {
 }`);
     expect(messages).toEqual([]);
   });
+
+  it("반환한 이벤트 핸들러와 호출하지 않은 함수는 건너뛰고 조회 도중 호출한 함수만 검사한다", async () => {
+    const messages = await warningsFor(`import { useState } from "react";
+function useInfo() {
+  const [, save] = useState(false);
+  return { queryKey: ["info"], request: async () => {
+    function unused() { save(false); }
+    function apply(value) { save(value); }
+    const data = await load();
+    apply(data);
+    return { data, onClick: () => save(false) };
+  }};
+}`);
+    expect(messages).toMatchObject([{ line: 6 }]);
+  });
+
+  it("React의 useCallback에 넘긴 요청 함수와 같은 이름의 일반 래퍼를 구분한다", async () => {
+    const messages = await warningsFor(`import React, { useCallback as memo, useState } from "react";
+function useInfo() {
+  const [, save] = useState(false);
+  const request = memo(() => load().then(save), []);
+  const useCallback = fn => fn;
+  return [
+    { queryKey: ["a"], request },
+    { queryKey: ["b"], queryFn: React.useCallback(() => load().then(save), []) },
+    { queryKey: ["c"], queryFn: useCallback(() => load().then(save), []) },
+  ];
+}`);
+    expect(messages).toMatchObject([{ line: 4 }, { line: 8 }]);
+  });
+
+  it("catch에 직접 넘긴 setter와 실패 콜백 안에서 호출한 setter를 모두 찾는다", async () => {
+    const messages = await warningsFor(`import { useState } from "react";
+function useInfo() {
+  const [, fail] = useState(null);
+  return { queryKey: ["info"], request: () =>
+    load().catch(fail).catch(error => fail(error))
+  };
+}`);
+    expect(messages).toHaveLength(2);
+  });
+
+  it("조회 안팎의 const 별칭을 따라가되 같은 이름의 매개변수는 건너뛴다", async () => {
+    const messages = await warningsFor(`import { useReducer } from "react";
+function useInfo() {
+  const [, dispatch] = useReducer(reducer, false);
+  const send = dispatch;
+  return { queryKey: ["info"], request: async () => {
+    const apply = send;
+    await load().then(apply);
+    await load().then(send => send());
+    send(true);
+  }};
+}`);
+    expect(messages).toMatchObject([{ line: 7 }, { line: 9 }]);
+  });
 });
