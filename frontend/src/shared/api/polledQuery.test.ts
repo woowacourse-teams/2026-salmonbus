@@ -5,6 +5,8 @@ import type { ApiFailure, ApiResult, ApiSuccess } from "./client";
 import {
   disposableSignalFrom,
   heldFailuresFrom,
+  nextPollSession,
+  outdatedSnapshotOf,
   polledQueryOptions,
   pollDecisionFrom,
   refetchPolledQuery,
@@ -188,6 +190,50 @@ describe("heldFailuresFrom", () => {
     const held = heldFailuresFrom(new Map(), ["A", "B"], [failed, failed]);
 
     expect([...heldFailuresFrom(held, ["A", "C"], [succeeded, waiting])]).toEqual([]);
+  });
+});
+
+describe("outdatedSnapshotOf", () => {
+  const query: PolledQuery<string> = { ...QUERY, expiresAtNextPoll: true };
+  const received = () => ({ data: { success: success("응답", 15), receivedAt: 1_000 }, error: null });
+
+  it("다음 조회 시각이 지난 응답만 돌려준다", () => {
+    const state = received();
+    expect(outdatedSnapshotOf(query, state, 15_999)).toBeNull();
+    expect(outdatedSnapshotOf(query, state, 16_000)).toBe(state.data);
+  });
+
+  it("마지막 조회가 실패했으면 직전 성공을 지난 응답으로 본다", () => {
+    const state = { ...received(), error: TIMEOUT };
+    expect(outdatedSnapshotOf(query, state, 1_000)).toBe(state.data);
+  });
+
+  it("켜지 않은 조회와 다시 조회하지 않는 응답은 시간이 지나도 보여 준다", () => {
+    expect(outdatedSnapshotOf(QUERY, received(), 60_000)).toBeNull();
+    expect(outdatedSnapshotOf({ ...query, nextPoll: () => ({ kind: "stop" }) }, received(), 60_000)).toBeNull();
+  });
+});
+
+describe("nextPollSession", () => {
+  const none = () => null;
+  const start = (errors: number) => nextPollSession(null, "A", true, errors, none);
+  const hideAndReturn = (errorsAtHide: number, errorsAtReturn: number) => {
+    const hidden = nextPollSession(start(0), "A", false, errorsAtHide, none);
+    return nextPollSession(hidden, "A", true, errorsAtReturn, none);
+  };
+
+  it("숨은 동안 난 실패는 이 구독의 실패로 세지 않는다", () => {
+    expect(hideAndReturn(0, 1).errorsBefore).toBe(1);
+  });
+
+  it("보이는 동안 난 실패는 숨었다 돌아와도 이 구독의 실패로 남는다", () => {
+    expect(hideAndReturn(1, 1).errorsBefore).toBe(0);
+  });
+
+  it("조회가 바뀔 때만 새로 시작한다", () => {
+    const session = start(0);
+    expect(nextPollSession(session, "A", true, 2, none)).toBe(session);
+    expect(nextPollSession(session, "B", true, 2, none)).toMatchObject({ key: "B", errorsBefore: 2 });
   });
 });
 

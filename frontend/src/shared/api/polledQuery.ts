@@ -21,6 +21,8 @@ export interface PolledQuery<T> {
   nextPoll?: (result: ApiResult<T>, latestSuccess: ApiSuccess<T> | null) => PollDecision;
   /** true를 돌려주는 실패가 오면 캐시의 직전 성공을 버린다. 다음에 성공할 때까지 이전 응답을 보여 주지 않는다. */
   discardsSuccess?: (failure: ApiFailure) => boolean;
+  /** 켜면 다음 조회 시각이 지난 응답을 새로 들어온 화면에 보여 주지 않는다. 버스 위치처럼 금방 틀려지는 응답에 켠다. */
+  expiresAtNextPoll?: boolean;
 }
 
 export type PolledRequestState = "idle" | "loading" | "scheduled" | "stopped";
@@ -171,17 +173,64 @@ function useHeldFailures(keys: readonly string[], states: readonly PolledState<u
   return next;
 }
 
-export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
+/** 구독을 시작할 때 캐시에 있던 응답이 이미 다음 조회 시각을 넘겼으면 그 응답을 돌려준다. */
+export function outdatedSnapshotOf<T>(
+  query: PolledQuery<T>,
+  state: PolledState<T>,
+  now: number,
+): PolledSnapshot<T> | null {
+  if (query.expiresAtNextPoll !== true || state.data === undefined) return null;
+  if (state.error !== null) return state.data;
+  const delay = pollDelayFrom(query, state);
+  return delay !== false && state.data.receivedAt + delay <= now ? state.data : null;
+}
+
+/** 화면 하나가 조회 하나를 구독하는 동안의 기록. 조회가 바뀌면 새로 시작한다. */
+export interface PollSession {
+  key: string | null;
+  errorsBefore: number;
+  /** 화면이 숨을 때까지 쌓인 실패 횟수. 보이는 동안에는 null이다. */
+  errorsWhenHidden: number | null;
+  outdated: PolledSnapshot<unknown> | null;
+}
+
+export function nextPollSession(
+  previous: PollSession | null,
+  key: string | null,
+  focused: boolean,
+  errors: number,
+  outdatedNow: () => PolledSnapshot<unknown> | null,
+): PollSession {
+  const session =
+    previous?.key === key ? previous : { key, errorsBefore: errors, errorsWhenHidden: null, outdated: outdatedNow() };
+  if (!focused) return session.errorsWhenHidden === null ? { ...session, errorsWhenHidden: errors } : session;
+  if (session.errorsWhenHidden === null) return session;
+  // 숨은 동안 난 실패는 최종 멈춤으로 치지 않는다. 돌아오면 다시 조회한다.
+  const errorsBefore = errors > session.errorsWhenHidden ? errors : session.errorsBefore;
+  return { ...session, errorsBefore, errorsWhenHidden: null };
+}
+
+function usePollSession<T>(query: PolledQuery<T> | null, key: string | null, focused: boolean): PollSession {
   const client = useQueryClient();
+  const state = query === null ? undefined : client.getQueryState<PolledSnapshot<T>, ApiFailure>(query.queryKey);
+  const nextFrom = (previous: PollSession | null) =>
+    nextPollSession(previous, key, focused, state?.errorUpdateCount ?? 0, () =>
+      query === null || state === undefined ? null : outdatedSnapshotOf(query, state, Date.now()),
+    );
+  const [stored, setStored] = useState(() => nextFrom(null));
+  const session = nextFrom(stored);
+  if (session !== stored) setStored(session);
+  return session;
+}
+
+export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
   const focused = useFocused();
   const key = query === null ? null : hashKey(query.queryKey);
-  const errorsNow = query === null ? 0 : (client.getQueryState(query.queryKey)?.errorUpdateCount ?? 0);
-  const [session, setSession] = useState({ key, errorsBefore: errorsNow });
-  if (session.key !== key) setSession({ key, errorsBefore: errorsNow });
-  const errorsBefore = session.key === key ? session.errorsBefore : errorsNow;
-  const { data, error } = useQuery(
+  const { errorsBefore, outdated } = usePollSession(query, key, focused);
+  const { data: cached, error } = useQuery(
     polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore),
   );
+  const data = cached === outdated ? undefined : cached;
   const held = useHeldFailures(key === null ? [] : [key], [{ data, error }]);
   const failure = error ?? (key === null ? null : (held.get(key) ?? null));
   const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);

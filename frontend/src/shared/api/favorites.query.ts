@@ -17,5 +17,6 @@ export function homeFavoritesQuery(memberId: string, groupId: string | undefined
   return {
     queryKey: [...favoritesQueryKeyOf(memberId), "home", groupId ?? null],
     request: (signal) => fetchHomeFavorites(groupId, signal),
+    expiresAtNextPoll: true,
   };
 }

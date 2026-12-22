@@ -1758,3 +1758,75 @@ test.describe("날씨를 직접 새로고침한 뒤", () => {
     }
   });
 });
+
+test("시간이 지나 다시 연 정류장은 새 응답이 오기 전까지 이전 버스의 거리와 확률을 보여 주지 않는다", async ({
+  page,
+}) => {
+  const stationId = "206000532";
+  let held: Promise<void> | null = null;
+  let release!: () => void;
+  let requests = 0;
+  await page.route("**/api/v2/stations/tiles/14/*/*", (route) => {
+    const [x, y] = new URL(route.request().url()).pathname.split("/").slice(-2).map(Number);
+    const stations =
+      x === 13976 && y === 6354
+        ? [{ stationId, name: "판교역 API", point: { x: pangyoPoint[0], y: pangyoPoint[1] } }]
+        : [];
+    return route.fulfill({
+      json: { tile: { zoom: 14, x, y }, coordinateSystem: "WGS84", status: "READY", stations },
+    });
+  });
+  await page.route(`**/api/v2/stations/${stationId}`, async (route) => {
+    requests += 1;
+    await held;
+    return route.fulfill({
+      headers: { date: new Date(observedAt).toUTCString() },
+      json: {
+        stationId,
+        generatedAt: observedAt,
+        status: "READY",
+        reason: null,
+        snapshot: { staleAt: "2026-09-16T08:01:00+09:00" },
+        refresh: { status: "IDLE", suggestedRefreshAt: "2026-09-16T08:01:00+09:00" },
+        routes: [
+          {
+            routeId,
+            name: "3330",
+            supported: true,
+            service: { matchStatus: "MATCHED", direction: "UP" },
+            arrivals: [
+              {
+                positionSource: "BOARD",
+                remainingStops: 1,
+                eta: { status: "UNAVAILABLE" },
+                forecast: { status: "AVAILABLE", seatAvailableProbability: 0.9 },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  const pin = page.getByRole("button", { name: "판교역 API 정류장" });
+  const sheet = page.getByRole("region", { name: "정류장 노선 안내" });
+  await pin.press("Enter");
+  await expect(sheet.getByText("1정류장 전", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "정류장 안내 닫기" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.clock.fastForward(120_000);
+
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await pin.press("Enter");
+    await expect.poll(() => requests).toBe(2);
+    await expect(sheet.getByTestId("stop-route-skeleton").first()).toBeVisible();
+    await expect(sheet.getByText("1정류장 전", { exact: true })).toHaveCount(0);
+    await expect(sheet.getByText("탑승 확률 높음", { exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(sheet.getByText("1정류장 전", { exact: true })).toBeVisible();
+});

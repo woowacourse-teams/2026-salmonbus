@@ -776,3 +776,46 @@ test("다른 탭에서 계정을 바꿨다가 되돌려도 다른 계정의 즐�
   }
   await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
 });
+
+test("시간이 지나 돌아온 즐겨찾기는 새 응답이 오기 전까지 이전 버스 정보를 보여 주지 않는다", async ({
+  page,
+  favorites,
+  api,
+}) => {
+  const stop = api.data.watch.stops.find((item) => item.direction === "UP" && item.boardingAllowed)!;
+  favorites.groups[0]!.favorites = [storedFavorite({ routeId, stopId: stop.stopId, direction: "UP" })];
+  let held: Promise<void> | null = null;
+  let release!: () => void;
+  let requests = 0;
+  await page.route(
+    (url) => url.pathname === "/api/me/favorites",
+    async (route) => {
+      requests += 1;
+      await held;
+      await route.fallback();
+    },
+  );
+  await page.goto("/favorites");
+  const bus = page.getByRole("tabpanel").getByText("3정류장 전", { exact: true });
+  await expect(bus).toBeVisible();
+  await page.evaluate(() => {
+    history.pushState({}, "", "/my");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(bus).toHaveCount(0);
+  await page.clock.fastForward(120_000);
+
+  const before = requests;
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.evaluate(() => history.back());
+    await expect.poll(() => requests).toBeGreaterThan(before);
+    await expect(page.getByRole("tabpanel")).toBeAttached();
+    await expect(bus).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(bus).toBeVisible();
+});

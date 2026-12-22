@@ -250,3 +250,75 @@ test("판본 충돌로 지운 도착 시간은 다시 고른 뒤 조회에 실�
   await expect(targetRow(page, "UP").getByRole("listitem")).toHaveCount(2);
   await expect(eta).toHaveCount(0);
 });
+
+test("화면이 숨은 동안 판본 충돌로 끝난 도착 조회는 돌아오면 다시 요청한다", async ({ page }) => {
+  let requests = 0;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === arrivalsPath,
+    async (route) => {
+      requests += 1;
+      if (requests > 1) return route.fallback();
+      await released;
+      return route.fulfill({
+        status: 409,
+        json: { code: "REFERENCE_VERSION_CONFLICT", message: "REFERENCE_VERSION_CONFLICT", requestId: "arrivals-e2e" },
+        headers: { "Cache-Control": "no-store" },
+      });
+    },
+  );
+  const setVisibility = (state: DocumentVisibilityState) =>
+    page.evaluate((visibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibilityState });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }, state);
+  await openBoard(page);
+  await targetStop(page, "UP").click();
+  await expect.poll(() => requests).toBe(1);
+
+  const conflicted = page.waitForResponse((response) => new URL(response.url()).pathname === arrivalsPath);
+  await setVisibility("hidden");
+  release();
+  await (await conflicted).finished();
+  await page.clock.runFor(1);
+  await setVisibility("visible");
+
+  await expect(targetRow(page, "UP").getByText("2분 남음", { exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("시간이 지나 다시 고른 정류장은 새 응답이 오기 전까지 이전 행동 안내를 보여 주지 않는다", async ({ page }) => {
+  let requests = 0;
+  let held: Promise<void> | null = null;
+  let release!: () => void;
+  await page.route("**/salmon-action*", async (route) => {
+    requests += 1;
+    await held;
+    return route.fulfill({ json: { kind: "DECIDED", guidance: "지금 나가면 탈 수 있어요" } });
+  });
+  await openBoard(page);
+  const stop = targetStop(page, "UP");
+  const guidance = page.getByText("지금 나가면 탈 수 있어요", { exact: true });
+  await stop.click();
+  await expect(guidance).toBeVisible();
+  await stop.click();
+  await expect(guidance).toHaveCount(0);
+  await page.clock.fastForward(120_000);
+
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const before = requests;
+  try {
+    await stop.click();
+    await expect.poll(() => requests).toBeGreaterThan(before);
+    await expect(stop).toHaveAttribute("aria-expanded", "true");
+    await expect(guidance).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(guidance).toBeVisible();
+});

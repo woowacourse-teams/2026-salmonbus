@@ -179,6 +179,7 @@ function stationDetailQuery(stopId: string) {
     queryKey: ["stationDetail", stopId],
     request: async (signal: AbortSignal) => withStationArrivalClock(await fetchStationDetail(stopId, signal)),
     nextPoll: nextStationArrivalPollFrom,
+    expiresAtNextPoll: true,
   };
 }
 

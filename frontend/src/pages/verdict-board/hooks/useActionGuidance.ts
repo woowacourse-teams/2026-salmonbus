@@ -22,6 +22,7 @@ export function useActionGuidance(selection: StationArrivalSelection | null): Ac
             }
             return result;
           },
+          expiresAtNextPoll: true,
         },
   );
 
