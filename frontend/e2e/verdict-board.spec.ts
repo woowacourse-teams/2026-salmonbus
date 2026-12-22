@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { apiPaths, pollIntervalMs, targetStopNames } from "./fixtures/mock-data";
+import { apiPaths, pollIntervalMs, routeId, targetStopNames } from "./fixtures/mock-data";
 import { test, expect } from "./fixtures/api";
 import { selectRoute } from "./utils/route-select";
 import { openBoard, targetRow, targetStop } from "./utils/verdict-board";
@@ -437,4 +437,21 @@ test("만료된 응답으로 다시 들어오면 새 응답을 기다리는 동�
   } finally {
     release();
   }
+});
+
+test("오프라인으로 앱을 켰어도 연결이 돌아오면 재시도 시각을 기다리지 않고 바로 조회한다", async ({ page, api }) => {
+  await page.addInitScript(() => {
+    let onLine = false;
+    window.addEventListener("online", () => {
+      onLine = true;
+    });
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => onLine });
+  });
+  api.mode.watch = "network-error";
+  await page.goto(`/routes/${routeId}`);
+  await expect(page.getByText("노선 정보를 불러오지 못했어요", { exact: true })).toBeVisible();
+
+  api.mode.watch = "success";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(targetStop(page, "UP")).toBeVisible();
 });
