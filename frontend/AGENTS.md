@@ -9,11 +9,11 @@
 | typeTest 파일의 할당성 검사 함수는 런타임에 안 써도 된다 | eslint.config.js *.typeTest.ts no-unused-vars off                                                    | SAL-172 PR #247 comment-strip CI |
 | 공용 컴포넌트 모양이 의도 없이 바뀌지 않는다             | FRONTEND-CI `frontend-story-visual` (story 시각 회귀 테스트)                                         | SAL-462                          |
 | 팔레트는 tokens.css.ts 안에서만 쓴다                     | tokens.css.ts의 export하지 않는 상수(다른 파일에서 import할 수 없음)와 역할 토큰의 PaletteColor 타입 | SAL-463                          |
-| 조회 함수에서 컴포넌트 상태를 바꾸지 않는다              | `salmonbus/no-query-state-update` 오류 시 `pnpm lint` 실패                                           | SAL-472                          |
+| 조회는 컴포넌트와 훅 밖에서 정의한다                     | `no-restricted-syntax` 오류 시 `pnpm lint` 실패                                                      | SAL-472                          |
 
 주석 제거 작업이 삭제할 수 있는 eslint-disable 주석에 의존하지 않습니다. 예외는 ESLint 설정으로 강제합니다.
 
-같은 `queryKey`를 구독하는 컴포넌트는 한 번의 요청을 공유할 수 있습니다. `request`와 `queryFn`에서는 조회 결과를 반환하고, 각 컴포넌트에서 그 결과로 화면 상태를 정합니다. 린트 오류를 피하려고 상태 변경을 외부 헬퍼로 옮기지 않습니다.
+같은 `queryKey`를 구독하는 컴포넌트는 한 번의 요청을 공유할 수 있습니다. `request`와 `queryFn`에서는 조회 결과를 반환하고, 각 컴포넌트에서 그 결과로 화면 상태를 정합니다. 조회 함수에는 컴포넌트의 상태를 변경하는 콜백을 인자로 넘기지 않습니다.
 
 이전 방문의 캐시와 이번 구독에서 받은 성공 응답을 구분해야 한다면 `useActionGuidance`처럼 `usePolledResourceWithMeta`의 `isFetchedAfterMount`와 `resource.status === "success"`를 함께 확인합니다.
 

@@ -6,7 +6,15 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import prettierConfig from "eslint-config-prettier";
 
-import noQueryStateUpdate from "./scripts/eslint/noQueryStateUpdate.js";
+// 함수 선언과 변수에 할당한 함수 모두 이름으로 컴포넌트와 훅을 구분한다.
+const componentOrHook = "[id.name=/^(use[A-Z0-9]|[A-Z])/]";
+const namedFunction = `:matches(FunctionDeclaration, FunctionExpression)${componentOrHook}`;
+const assignedFunction = `VariableDeclarator${componentOrHook} :matches(ArrowFunctionExpression, FunctionExpression)`;
+const renderFunction = `:matches(${namedFunction}, ${assignedFunction})`;
+
+// 같은 객체에 queryKey와 request 또는 queryFn이 직접 선언된 경우만 검사한다.
+const hasQueryKey = ":has(> Property:matches([key.name='queryKey'], [key.value='queryKey']))";
+const hasRequest = ":has(> Property:matches([key.name=/^(request|queryFn)$/], [key.value=/^(request|queryFn)$/]))";
 
 export default tseslint.config(
   {
@@ -24,14 +32,16 @@ export default tseslint.config(
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    plugins: {
-      salmonbus: { rules: { "no-query-state-update": noQueryStateUpdate } },
-    },
     rules: {
-      "salmonbus/no-query-state-update": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `${renderFunction} ObjectExpression${hasQueryKey}${hasRequest}`,
+          message: "같은 요청을 여러 컴포넌트가 공유할 수 있어요. 조회는 컴포넌트나 훅 밖에서 정의해 주세요.",
+        },
+      ],
     },
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: globals.browser,
     },
   },
