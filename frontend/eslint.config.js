@@ -10,14 +10,9 @@ import prettierConfig from "eslint-config-prettier";
 const componentOrHook = "[id.name=/^(use[A-Z0-9]|[A-Z])/]";
 const namedFunction = `:matches(FunctionDeclaration, FunctionExpression)${componentOrHook}`;
 
-// 대문자 상수 안의 모든 콜백을 검사하지 않도록 직접 할당한 함수와 memo, forwardRef의 첫 인자만 본다.
-const componentOrHookVariable = `VariableDeclarator${componentOrHook}`;
-const functionValue = ":matches(ArrowFunctionExpression, FunctionExpression)";
-const wrapperName = "/^(memo|forwardRef)$/";
-const reactWrapper = `CallExpression:matches([callee.name=${wrapperName}], [callee.object.name='React'][callee.property.name=${wrapperName}])`;
-const assignedFunction = `${componentOrHookVariable} > ${functionValue}`;
-const wrappedFunction = `${componentOrHookVariable} > ${reactWrapper} > :matches(${functionValue}, ${reactWrapper}):first-child`;
-const renderFunction = `:matches(${namedFunction}, ${assignedFunction}, ${wrappedFunction})`;
+// 대문자 상수 안의 콜백까지 컴포넌트로 보지 않도록 변수에 직접 할당한 함수만 검사한다.
+const assignedFunction = `VariableDeclarator${componentOrHook} > :matches(ArrowFunctionExpression, FunctionExpression)`;
+const renderFunction = `:matches(${namedFunction}, ${assignedFunction})`;
 
 // 같은 객체에 queryKey와 request 또는 queryFn이 직접 선언된 경우만 검사한다.
 const hasQueryKey = ":has(> Property:matches([key.name='queryKey'], [key.value='queryKey']))";
