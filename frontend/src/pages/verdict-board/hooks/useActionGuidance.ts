@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fetchSalmonAction, type SalmonActionPayload } from "@/shared/api/salmonAction.api";
-import { usePolledResourceWithMeta, type PolledQuery } from "@/shared/api/polledQuery";
+import { usePolledSubscription, type PolledQuery } from "@/shared/api/polledQuery";
 import type { StationArrivalSelection } from "@/shared/api/stationArrivals.types";
 import { actionGuidanceOf, type ActionGuidanceView } from "../components/actionGuidance";
 
@@ -18,7 +18,7 @@ function salmonActionQuery(selection: StationArrivalSelection): PolledQuery<Salm
  */
 export function useActionGuidance(selection: StationArrivalSelection | null): ActionGuidanceView {
   const [disabled, setDisabled] = useState(false);
-  const { resource, freshSuccess } = usePolledResourceWithMeta(
+  const { resource, freshSuccess } = usePolledSubscription(
     disabled || selection === null ? null : salmonActionQuery(selection),
   );
 

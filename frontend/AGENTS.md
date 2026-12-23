@@ -15,7 +15,7 @@
 
 같은 `queryKey`를 구독하는 컴포넌트는 한 번의 요청을 공유할 수 있습니다. `request`와 `queryFn`에서는 조회 결과를 반환하고, 각 컴포넌트에서 그 결과로 화면 상태를 정합니다. 조회 함수에는 컴포넌트의 상태를 변경하는 콜백을 인자로 넘기지 않습니다.
 
-이전 방문의 캐시로 이번 방문의 조회를 중단하지 않도록 `useActionGuidance`에서는 `usePolledResourceWithMeta`의 `freshSuccess`로 중단 여부를 판단합니다.
+이전 방문의 캐시로 이번 방문의 조회를 중단하지 않도록 `useActionGuidance`에서는 `usePolledSubscription`의 `freshSuccess`로 중단 여부를 판단합니다.
 
 ## 실패한 E2E를 고칠 때
 

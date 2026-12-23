@@ -224,10 +224,10 @@ function usePollSession<T>(query: PolledQuery<T> | null, key: string | null, foc
 }
 
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
-  return usePolledResourceWithMeta(query).resource;
+  return usePolledSubscription(query).resource;
 }
 
-export function usePolledResourceWithMeta<T>(query: PolledQuery<T> | null): {
+export function usePolledSubscription<T>(query: PolledQuery<T> | null): {
   resource: PolledResource<T>;
   /** 이번 구독에서 마지막으로 완료한 조회가 성공했을 때만 그 응답을 돌려준다. */
   freshSuccess: LatestSuccess<T> | null;
