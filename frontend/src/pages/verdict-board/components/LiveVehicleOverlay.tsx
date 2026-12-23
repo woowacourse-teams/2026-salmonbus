@@ -74,6 +74,8 @@ function useTimelineAnchorPositions(
   stops: StopView[],
 ): ReadonlyMap<number, number> {
   const [anchorPositions, setAnchorPositions] = useState(EMPTY_ANCHOR_POSITIONS);
+  // stops는 응답마다 새 배열이다. 순번이 같으면 같은 행이 남고, 높이가 바뀌면 관찰 중인 ResizeObserver가 다시 잰다.
+  const stopSequenceKey = stops.map((stop) => stop.sequence).join(",");
 
   useLayoutEffect(() => {
     let measurementFrame: number | null = null;
@@ -115,7 +117,7 @@ function useTimelineAnchorPositions(
       observer?.disconnect();
       window.removeEventListener("resize", scheduleMeasurement);
     };
-  }, [routeCanvasRef, stops]);
+  }, [routeCanvasRef, stopSequenceKey]);
 
   return anchorPositions;
 }
