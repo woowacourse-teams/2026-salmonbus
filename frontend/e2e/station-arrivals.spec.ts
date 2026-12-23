@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import type { StationArrivalsResponse } from "../src/shared/api/stationArrivals.types";
 import { test, expect } from "./fixtures/api";
 import { observedAt, routeId } from "./fixtures/mock-data";
@@ -288,6 +289,90 @@ test("화면이 숨은 동안 판본 충돌로 끝난 도착 조회는 돌아오
 
   await expect(targetRow(page, "UP").getByText("2분 남음", { exact: true })).toBeVisible();
   expect(requests).toBe(2);
+});
+
+// 새로고침 없이 같은 정류장으로 돌아와 이전 방문의 조회 캐시를 유지한다.
+async function reenterBoard(page: Page) {
+  await page.evaluate(() => {
+    history.pushState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(targetStop(page, "UP")).toHaveCount(0);
+  await page.evaluate(() => history.back());
+}
+
+test("DISABLED를 받으면 정류장을 바꿔도 행동 안내를 요청하지 않고 보드에 다시 들어오면 조회한다", async ({ page }) => {
+  let requests = 0;
+  const guidance = "지금 나가면 탈 수 있어요";
+  await page.route("**/salmon-action*", (route) => {
+    requests += 1;
+    return route.fulfill({
+      headers: { "Cache-Control": "no-store" },
+      json: requests === 2 ? { kind: "DISABLED" } : { kind: "DECIDED", guidance },
+    });
+  });
+  await openBoard(page);
+  const stop = targetStop(page, "UP");
+  const line = page.getByText(guidance, { exact: true });
+  await stop.click();
+  await expect(line).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect(line).toHaveCount(0);
+  expect(requests).toBe(2);
+
+  const otherStop = page
+    .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+    .getByRole("button", { name: /^상행 정류장 2/ })
+    .and(page.locator("button[aria-expanded]"));
+  await otherStop.click();
+  await expect(otherStop).toHaveAttribute("aria-expanded", "true");
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-expanded", "true");
+  expect(requests).toBe(2);
+
+  await reenterBoard(page);
+  await expect(line).toBeVisible();
+  expect(requests).toBe(3);
+});
+
+test("DISABLED가 캐시에 남은 채 보드에 다시 들어와 첫 조회가 503이면 60초 뒤 행동 안내를 다시 조회한다", async ({
+  page,
+}) => {
+  const path = "**/salmon-action*";
+  const guidance = "지금 나가면 탈 수 있어요";
+  let requests = 0;
+  await page.route(path, (route) => {
+    requests += 1;
+    const headers = { "Cache-Control": "no-store" };
+    if (requests === 1) return route.fulfill({ headers, json: { kind: "DISABLED" } });
+    if (requests === 2) {
+      return route.fulfill({
+        status: 503,
+        headers,
+        json: { code: "SERVICE_UNAVAILABLE", message: "일시적인 서버 장애", requestId: "action-e2e" },
+      });
+    }
+    return route.fulfill({ headers, json: { kind: "DECIDED", guidance } });
+  });
+
+  await openBoard(page);
+  const disabled = page.waitForResponse(path);
+  await targetStop(page, "UP").click();
+  await (await disabled).finished();
+  await page.clock.runFor(1);
+
+  const firstAfterReturn = page.waitForResponse(path);
+  await reenterBoard(page);
+  const response = await firstAfterReturn;
+  expect(response.status()).toBe(503);
+  await response.finished();
+  await page.clock.runFor(1);
+
+  await page.clock.fastForward(59_000);
+  expect(requests).toBe(2);
+  await page.clock.fastForward(1_000);
+  await expect(page.getByText(guidance, { exact: true })).toBeVisible();
+  expect(requests).toBe(3);
 });
 
 test("시간이 지나 다시 고른 정류장은 새 응답이 오기 전까지 이전 행동 안내를 보여 주지 않는다", async ({ page }) => {

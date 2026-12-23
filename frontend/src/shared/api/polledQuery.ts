@@ -13,7 +13,7 @@ import {
 import { REQUEST_DISPOSED } from "./cancellation";
 import type { ApiFailure, ApiResult, ApiSuccess } from "./client";
 import { nextPollFrom, type PollDecision } from "./pollSchedule";
-import { IDLE_RESOURCE, PENDING_RESOURCE, type PolledResource } from "./polledResource";
+import { IDLE_RESOURCE, PENDING_RESOURCE, type LatestSuccess, type PolledResource } from "./polledResource";
 
 export interface PolledQuery<T> {
   queryKey: QueryKey;
@@ -224,17 +224,31 @@ function usePollSession<T>(query: PolledQuery<T> | null, key: string | null, foc
 }
 
 export function usePolledResource<T>(query: PolledQuery<T> | null): PolledResource<T> {
+  return usePolledSubscription(query).resource;
+}
+
+export function usePolledSubscription<T>(query: PolledQuery<T> | null): {
+  resource: PolledResource<T>;
+  /** 이번 구독에서 마지막으로 완료한 조회가 성공했을 때만 그 응답을 돌려준다. */
+  freshSuccess: LatestSuccess<T> | null;
+} {
   const focused = useFocused();
   const key = query === null ? null : hashKey(query.queryKey);
   const { errorsBefore, outdated } = usePollSession(query, key, focused);
-  const { data: cached, error } = useQuery(
-    polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore),
-  );
+  const {
+    data: cached,
+    error,
+    isFetchedAfterMount,
+  } = useQuery(polledQueryOptions(query ?? idleQuery<T>(), query !== null && focused, errorsBefore));
   const data = cached === outdated ? undefined : cached;
   const held = useHeldFailures(key === null ? [] : [key], [{ data, error }]);
   const failure = error ?? (key === null ? null : (held.get(key) ?? null));
   const resource = useMemo(() => resourceFrom({ data, error: failure }), [data, failure]);
-  return query === null ? IDLE_RESOURCE : resource;
+  if (query === null) return { resource: IDLE_RESOURCE, freshSuccess: null };
+
+  // 실패해도 isFetchedAfterMount는 true가 되고, 캐시에는 이전 구독의 성공 응답이 남을 수 있다.
+  const freshSuccess = isFetchedAfterMount && resource.status === "success" ? resource.latestSuccess : null;
+  return { resource, freshSuccess };
 }
 
 function statesFrom(results: readonly PolledState<unknown>[]): PolledState<unknown>[] {
