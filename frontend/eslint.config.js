@@ -6,11 +6,18 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import prettierConfig from "eslint-config-prettier";
 
-// 함수 선언과 변수에 할당한 함수 모두 이름으로 컴포넌트와 훅을 구분한다.
+// 이름으로 컴포넌트와 훅을 구분한다. 익명 기본 내보내기는 일반 함수와 구분하기 어려워 제외한다.
 const componentOrHook = "[id.name=/^(use[A-Z0-9]|[A-Z])/]";
 const namedFunction = `:matches(FunctionDeclaration, FunctionExpression)${componentOrHook}`;
-const assignedFunction = `VariableDeclarator${componentOrHook} :matches(ArrowFunctionExpression, FunctionExpression)`;
-const renderFunction = `:matches(${namedFunction}, ${assignedFunction})`;
+
+// 대문자 상수 안의 모든 콜백을 검사하지 않도록 직접 할당한 함수와 memo, forwardRef의 첫 인자만 본다.
+const componentOrHookVariable = `VariableDeclarator${componentOrHook}`;
+const functionValue = ":matches(ArrowFunctionExpression, FunctionExpression)";
+const wrapperName = "/^(memo|forwardRef)$/";
+const reactWrapper = `CallExpression:matches([callee.name=${wrapperName}], [callee.object.name='React'][callee.property.name=${wrapperName}])`;
+const assignedFunction = `${componentOrHookVariable} > ${functionValue}`;
+const wrappedFunction = `${componentOrHookVariable} > ${reactWrapper} > :matches(${functionValue}, ${reactWrapper}):first-child`;
+const renderFunction = `:matches(${namedFunction}, ${assignedFunction}, ${wrappedFunction})`;
 
 // 같은 객체에 queryKey와 request 또는 queryFn이 직접 선언된 경우만 검사한다.
 const hasQueryKey = ":has(> Property:matches([key.name='queryKey'], [key.value='queryKey']))";

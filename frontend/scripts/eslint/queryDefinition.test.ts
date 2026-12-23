@@ -16,11 +16,16 @@ it("상태 변경 여부와 관계없이 훅과 컴포넌트 안에서 정의한
 const ETABoard = () => {
   useQuery({ "queryKey": ["eta"], "queryFn": fetchEta });
   return null;
-};`);
+};
+const Board = React.memo(forwardRef((props, ref) => {
+  useQuery({ queryKey: ["board"], queryFn: fetchBoard });
+  return null;
+}));`);
 
   expect(errors).toMatchObject([
     { line: 2, severity: 2 },
     { line: 5, severity: 2 },
+    { line: 9, severity: 2 },
   ]);
 });
 
@@ -33,6 +38,15 @@ function useGuidance(selection) {
   const resource = usePolledResource(actionQuery(selection));
   return { resource, labels };
 }`);
+
+  expect(errors).toEqual([]);
+});
+
+it("대문자 상수에 담긴 조회 함수와 map 콜백을 컴포넌트로 간주하지 않는다", async () => {
+  const errors = await queryErrors(`const QUERIES = {
+  station: id => ({ queryKey: ["station", id], request: fetchStation }),
+};
+const ARRIVALS = ids.map(id => ({ queryKey: ["arrivals", id], request: fetchArrivals }));`);
 
   expect(errors).toEqual([]);
 });
