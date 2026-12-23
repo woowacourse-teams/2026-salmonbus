@@ -18,19 +18,11 @@ function salmonActionQuery(selection: StationArrivalSelection): PolledQuery<Salm
  */
 export function useActionGuidance(selection: StationArrivalSelection | null): ActionGuidanceView {
   const [disabled, setDisabled] = useState(false);
-  const { resource, isFetchedAfterMount } = usePolledResourceWithMeta(
+  const { resource, freshSuccess } = usePolledResourceWithMeta(
     disabled || selection === null ? null : salmonActionQuery(selection),
   );
 
-  // 이전 방문 때 캐시에 남은 DISABLED로 이번 방문의 첫 요청을 막지 않는다.
-  if (
-    !disabled &&
-    isFetchedAfterMount &&
-    resource.status === "success" &&
-    resource.latestSuccess.body.kind === "DISABLED"
-  ) {
-    setDisabled(true);
-  }
+  if (freshSuccess?.body.kind === "DISABLED") setDisabled(true);
 
   return actionGuidanceOf(resource);
 }
