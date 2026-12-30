@@ -4,6 +4,12 @@ import { test, expect } from "./fixtures/api";
 import { selectRoute } from "./utils/route-select";
 import { openBoard, targetRow, targetStop } from "./utils/verdict-board";
 
+declare global {
+  interface Window {
+    stopRowObservers: Set<ResizeObserver>;
+  }
+}
+
 test.use({
   viewport: { width: 390, height: 844 },
   reducedMotion: "reduce",
@@ -461,17 +467,15 @@ test("정류장이 그대로인 응답에는 위치 관찰을 새로 시작하�
   api,
 }) => {
   await page.addInitScript(() => {
-    const counter = { created: 0 };
-    Object.assign(window, { __resizeObservers: counter });
+    window.stopRowObservers = new Set();
     window.ResizeObserver = class extends window.ResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback);
-        counter.created += 1;
+      override observe(target: Element, options?: ResizeObserverOptions) {
+        super.observe(target, options);
+        if (target.matches("[data-stop-sequence]")) window.stopRowObservers.add(this);
       }
     };
   });
-  const createdObservers = () =>
-    page.evaluate(() => (window as unknown as { __resizeObservers: { created: number } }).__resizeObservers.created);
+  const stopRowObserverCount = () => page.evaluate(() => window.stopRowObservers.size);
   const marker = busMarkerAt(page, "상행 정류장 8");
   const row = page
     .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
@@ -481,7 +485,8 @@ test("정류장이 그대로인 응답에는 위치 관찰을 새로 시작하�
   await openBoard(page);
   await settleMarkers(page);
   await expect(marker).toBeVisible();
-  const before = await createdObservers();
+  const before = await stopRowObserverCount();
+  expect(before).toBeGreaterThan(0);
 
   for (const observedAt of ["2026-09-16T08:00:20+09:00", "2026-09-16T08:00:40+09:00"]) {
     api.data.watch.observedAt = observedAt;
@@ -490,7 +495,7 @@ test("정류장이 그대로인 응답에는 위치 관찰을 새로 시작하�
     await (await refreshed).finished();
     await settleMarkers(page);
   }
-  expect(await createdObservers()).toBe(before);
+  expect(await stopRowObserverCount()).toBe(before);
 
   const rowTop = async () => (await row.boundingBox())!.y;
   const collapsedTop = await rowTop();
