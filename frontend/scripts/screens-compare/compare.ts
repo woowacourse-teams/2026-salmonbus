@@ -101,7 +101,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// vanilla-extract 해시 클래스 이름은 스타일 위치 변경만으로도 달라지므로 JSON 비교에서 뺍니다.
+// vanilla-extract가 생성하는 클래스 이름은 스타일 선언 위치만 바뀌어도 달라지므로 JSON 비교에서 제외한다.
 function comparableDumpOf(parsed: unknown): unknown {
   if (!isRecord(parsed) || !Array.isArray(parsed.controls)) return parsed;
   const controls = parsed.controls.map((control) => {

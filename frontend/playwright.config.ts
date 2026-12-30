@@ -24,7 +24,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   ...(process.env.CI ? { workers: 2 } : {}),
-  // JSON 결과는 CI 요약(scripts/e2e-summary)이 실행 시간과 개수를 세는 데 쓴다.
+  // CI 요약 스크립트(scripts/e2e-summary)가 JSON 결과에서 테스트 수와 실행 시간을 집계한다.
   reporter: [["html"], ["json", { outputFile: "test-results/e2e-results.json" }]],
   use: {
     baseURL,

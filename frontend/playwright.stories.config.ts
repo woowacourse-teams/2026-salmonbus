@@ -12,9 +12,9 @@ export default defineConfig({
   testDir: "./visual",
   testMatch: /stories\.spec\.ts/,
   outputDir: "test-results/stories-playwright",
-  // 실행 환경이 Playwright 공식 컨테이너 하나로 고정되어 있어 경로에 OS나 브라우저 이름을 넣지 않습니다.
+  // Playwright 공식 컨테이너에서만 테스트하므로 스냅샷 경로에 OS나 브라우저 이름을 포함하지 않는다.
   snapshotPathTemplate: "{testDir}/__screenshots__/{arg}{ext}",
-  // 기준 그림이 빠진 PR이 로컬이나 CI에서 조용히 기준 그림을 새로 만들지 않게 기본값을 none으로 고정합니다.
+  // 기준 이미지가 누락됐을 때 로컬이나 CI에서 자동 생성되지 않도록 updateSnapshots를 none으로 설정한다.
   updateSnapshots: "none",
   fullyParallel: false,
   retries: 0,

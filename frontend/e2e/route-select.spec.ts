@@ -192,7 +192,7 @@ test("노선 줄을 누르는 동안 줄이 살짝 작아지고 배경이 깔린
 
     await pressRouteButton(page);
 
-    // 전환 없이 바로 바뀌어야 해서 기다리지 않고 한 번만 읽는다.
+    // 스타일이 즉시 바뀌는지 확인하려고 재시도 없이 한 번만 측정한다.
     const pressed = await pressStyleOf(page);
     expect(pressed.scale).toBe(releasedWithoutMotion.scale);
     expect(pressed.backgroundColor).not.toBe(releasedWithoutMotion.backgroundColor);

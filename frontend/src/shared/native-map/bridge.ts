@@ -28,7 +28,6 @@ function capabilitiesFor(group: "route" | "home"): readonly AppCommandType[] {
     .map((type) => `map.${type}` as const);
 }
 
-/** 판정보드 네이티브 지도의 필수 명령 목록. 홈 지도 명령은 별도로 확인한다. */
 export const NATIVE_MAP_CAPABILITIES = capabilitiesFor("route");
 export const NATIVE_HOME_MAP_CAPABILITIES = capabilitiesFor("home");
 
@@ -144,7 +143,7 @@ function isNativeMapEventType(type: string): type is keyof NativeMapEvents {
   return Object.hasOwn(isValidPayloadFor, type);
 }
 
-/** 지금 지도 세션이 보낸 map 메시지만 지도 이벤트로 바꾼다. 다른 영역이나 지난 세션의 메시지는 null이다. */
+/** 활성 지도 세션의 map 메시지만 이벤트로 변환한다. 다른 세션이나 다른 기능에서 보낸 메시지는 무시하고 null을 반환한다. */
 export function nativeMapEventFrom(message: BridgeMessage, sessionId: string): NativeMapEvent | null {
   if (!message.type.startsWith("map.")) return null;
   const payload = message.payload as Payload;

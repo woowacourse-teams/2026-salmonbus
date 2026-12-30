@@ -23,7 +23,7 @@ export function storeAnalyticsOptOut(optedOut: boolean, openStorage: () => OptOu
   }
 }
 
-// 다른 탭에서 localStorage.clear()를 부르면 storage 이벤트의 key가 null로 온다.
+// 다른 탭에서 localStorage.clear()를 호출하면 storage 이벤트의 key가 null이다.
 export function isAnalyticsOptOutChange(event: Pick<StorageEvent, "key">) {
   return event.key === null || event.key === STORAGE_KEY;
 }

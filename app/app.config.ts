@@ -2,7 +2,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const mapKeyId = process.env.NAVER_MAP_KEY_ID || process.env.EXPO_PUBLIC_NAVER_MAP_KEY_ID;
-  // 키가 없으면 카카오 URL 스킴을 등록하지 않는다. 앱은 카카오 로그인을 못 한다고 답하고 웹은 WebView 로그인을 쓴다.
+  // 카카오 키가 없으면 앱에 URL 스킴을 등록하지 않는다. 이때 웹은 WebView에서 카카오 로그인 화면을 연다.
   const kakaoNativeAppKey = process.env.EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY;
   return {
     ...config,

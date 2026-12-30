@@ -22,8 +22,8 @@ async function fetchPinnedStylesheet(requestUrl: string, userAgent: string): Pro
   const requiresStaticSubset = !new URL(requestUrl).searchParams.has("text");
   const maxAttempts = requiresStaticSubset ? MAX_STATIC_STYLESHEET_ATTEMPTS : 1;
 
-  // Google Fonts는 text 파라미터가 없는 Noto Sans KR 요청에도 간헐적으로 /s/ 대신 /l/font? 동적 서브셋을 내려주며,
-  // 두 경로의 WOFF2 바이트가 달라 안티앨리어싱 픽셀이 흔들립니다. 정적 /s/ 응답만 받아 고정합니다.
+  // Google Fonts는 text 매개변수가 없는 Noto Sans KR 요청에도 간혹 /l/font? 경로로 동적 서브셋을 제공한다.
+  // 두 경로의 WOFF2 파일이 달라 글자 가장자리의 픽셀 차이가 생기므로 정적 경로인 /s/의 응답만 허용한다.
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const response = await fetch(requestUrl, {
       headers: userAgent.length > 0 ? { "user-agent": userAgent } : {},

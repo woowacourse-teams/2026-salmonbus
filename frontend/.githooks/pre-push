@@ -7,7 +7,7 @@ if ! command -v node >/dev/null 2>&1; then
   echo "ci-watch: node를 찾지 못해 CI 감시를 건너뜁니다." >&2
   exit 0
 fi
-# scripts/ci-watch/state.ts의 stateRoot와 같은 위치를 쓴다.
+# CI 감시 로그는 scripts/ci-watch/state.ts의 stateRoot 아래 logs 폴더에 저장한다.
 log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/salmonbus-ci-watch/logs"
 
 while read -r _ local_sha remote_ref _; do
@@ -15,8 +15,8 @@ while read -r _ local_sha remote_ref _; do
   # 브랜치를 지우는 푸시는 SHA가 0으로만 채워져 온다.
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   mkdir -p "$log_dir"
-  # 입출력을 이어 두면 터미널과 VS Code가 감시가 끝날 때까지 푸시를 기다린다.
-  # stderr는 node가 main.ts를 시작하지도 못한 오류까지 남도록 main.ts의 로그 파일에 붙인다.
+  # 감시 프로세스가 끝날 때까지 터미널과 VS Code가 푸시 완료를 기다리지 않도록 표준 입출력을 분리한다.
+  # Node.js가 main.ts를 실행하기 전에 발생한 오류도 확인할 수 있도록 stderr를 같은 로그 파일에 기록한다.
   nohup node "$root/frontend/scripts/ci-watch/main.ts" --sha "$local_sha" --branch "${remote_ref#refs/heads/}" \
     </dev/null >/dev/null 2>>"$log_dir/$local_sha.log" &
 done

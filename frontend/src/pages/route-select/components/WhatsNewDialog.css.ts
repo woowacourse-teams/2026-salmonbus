@@ -30,7 +30,7 @@ export const notes = style({
   gap: 20,
   flex: "1 1 auto",
   minHeight: 0,
-  // 스크롤 영역은 옆으로 넘친 것을 잘라서, 노선 줄의 누른 배경이 들어갈 자리를 안쪽 여백으로 만든다.
+  // 스크롤 영역 밖은 잘리므로 행을 눌렀을 때 배경이 양옆까지 보이도록 안쪽 여백을 둔다.
   margin: `0 -${ROUTE_ROW_INSET}`,
   padding: `0 ${ROUTE_ROW_INSET}`,
   overflowY: "auto",

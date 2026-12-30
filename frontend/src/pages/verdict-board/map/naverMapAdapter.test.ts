@@ -954,7 +954,6 @@ describe("네이버 지도 adapter", () => {
     const { native, adapter } = setup();
     const idle = native.events.find((event) => event.name === "idle")!.listener;
     const zoomChanged = native.events.find((event) => event.name === "zoom_changed")!.listener;
-    // 처음 두 방향을 표시할 때 필요한 마커까지 만든 뒤 같은 풀을 재사용하는지 확인한다.
     native.map.zoom = 14;
     zoomChanged();
     idle();
@@ -975,7 +974,6 @@ describe("네이버 지도 adapter", () => {
     expect(stops.every((marker) => marker.map === (marker.visible ? native.map : null))).toBe(true);
     expect(arrowMapUpdates.every((update) => update.mock.calls.length === 0)).toBe(true);
 
-    // 화면 밖으로 나갔다 돌아온 화살표도 같은 마커를 다시 사용한다.
     const arrows = markers.filter(
       (marker) => (marker.options.icon.content as unknown as ElementStub).className === "arrow",
     );
@@ -1276,7 +1274,6 @@ describe("네이버 지도 adapter", () => {
         },
       },
     ]);
-    // 공유 motion에 이전 응답의 프레임이 남아 있어도 최근 관측 위치를 사용한다.
     adapter.moveVehicles([{ key: view.key, sequencePosition: view.vehicle.currentStopSequence + 0.75 }]);
     expect([bus.options.position.lat(), bus.options.position.lng()]).toEqual([
       nextStop.coordinate.latitude,
@@ -1904,7 +1901,6 @@ describe("네이버 지도 adapter", () => {
     expect(() => native.events.find((event) => event.name === "zoom_changed")?.listener()).not.toThrow();
     expect(onError).toHaveBeenCalledTimes(1);
     expect(() => adapter.destroy()).not.toThrow();
-    // 첫 SDK 정리에 실패해도 초기화 리스너까지 모두 정리를 시도한다.
     expect(native.sdk.Event.removeListener).toHaveBeenCalledTimes(native.events.length);
   });
 });

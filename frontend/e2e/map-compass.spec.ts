@@ -39,7 +39,7 @@ test("홈 지도는 회전할 때 나침반을 표시하고 같은 위치에서 
   expect(await naverMap.snapshot()).toEqual(northUpCamera);
 });
 
-// 바늘 방향, 버튼 자리, 도는 중간값은 홈 지도 테스트가 본다. 판정보드는 화면에 붙어 있는지만 확인한다.
+// 판정 보드에서는 나침반이 표시되는지만 확인한다. 바늘 방향과 버튼 위치, 회전 도중의 각도는 홈 지도 테스트에서 검증한다.
 test("판정보드 지도는 회전할 때 나침반을 표시하고 같은 위치에서 북쪽으로 돌아간다", async ({ page, naverMap }) => {
   await page.goto(`/routes/${routeId}`);
   await expect(page.getByTestId("naver-map-test-double")).toHaveCount(1);

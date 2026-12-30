@@ -25,7 +25,7 @@ async function expectEdition(page: Page, effectiveDate: string, period: string) 
   await expect(firstSection(page)).toBeVisible();
 }
 
-// React는 늦게 받은 화면을 대체 화면 위에 타이머로 드러내서, 멈춘 시계에서는 처리방침이 열리지 않는다.
+// React가 지연 로드한 화면을 표시할 때 타이머를 이용하므로 테스트 시계를 멈추면 처리방침 화면이 열리지 않는다.
 test.beforeEach(async ({ page }) => {
   await page.clock.resume();
 });

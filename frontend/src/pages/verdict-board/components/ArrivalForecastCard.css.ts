@@ -28,7 +28,6 @@ export const row = style({
   height: ROW_HEIGHT,
   padding: `0 ${CARD_PADDING_X}`,
   selectors: {
-    // 구분선은 카드 폭을 다 쓰지 않고 좌우 여백만큼 물러난다.
     "&:not(:first-child)::before": {
       content: '""',
       position: "absolute",

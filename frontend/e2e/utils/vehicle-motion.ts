@@ -9,7 +9,6 @@ export async function centerY(locator: Locator) {
 }
 
 export async function expectForwardMotion(page: Page, marker: Locator, from: number, to: number) {
-  // 지도와 목록의 공통 rAF 시계를 진행시키고 실제 표시 좌표를 확인한다.
   await page.clock.runFor(20);
   const start = await centerY(marker);
   await page.clock.fastForward(10_000);

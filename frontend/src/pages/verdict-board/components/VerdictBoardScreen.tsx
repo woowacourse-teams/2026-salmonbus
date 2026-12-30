@@ -85,7 +85,7 @@ export function VerdictBoardScreen() {
   return <RouteBoard key={routeId} routeId={routeId} />;
 }
 
-// 요청 중인지는 이 컴포넌트만 읽는다. 보드 본문이 읽으면 polling마다 요청을 시작할 때도 다시 렌더링된다.
+// 폴링을 시작할 때마다 판정 보드 본문까지 다시 렌더링되지 않도록 이 컴포넌트에서만 요청 상태를 구독한다.
 function WatchErrorBoard({ routeId, inSheet, onRetry }: { routeId: string; inSheet: boolean; onRetry: () => void }) {
   const requestState = usePolledRequestState(routeWatchQuery(routeId));
   const retrying = requestState === "loading";
@@ -393,8 +393,8 @@ function OperatingBoard({
   function applySelectionEvent(event: BoardSelectionEvent) {
     const current = { selected, selectedFromList, scrollRequest, vehicleFocusRequest, snap };
     const next = nextBoardSelectionFrom(current, event);
-    // 한 번의 클릭이 핸들러 둘을 부를 수 있다(상세 영역 클릭은 접기와 버스 선택 해제를 함께 부른다).
-    // 이 이벤트가 바꾸지 않은 값까지 쓰면 앞 핸들러의 결과를 이번 렌더의 옛 값으로 덮어쓴다.
+    // 상세 영역을 한 번 클릭하면 행을 접는 핸들러와 버스 선택을 해제하는 핸들러가 모두 실행될 수 있다.
+    // 뒤에 실행되는 핸들러가 앞선 변경을 되돌리지 않도록 각 핸들러는 담당하는 값만 갱신한다.
     if (next.selected !== current.selected) setSelected(next.selected);
     if (next.selectedFromList !== current.selectedFromList) setSelectedFromList(next.selectedFromList);
     if (next.scrollRequest !== current.scrollRequest) setScrollRequest(next.scrollRequest);
@@ -596,7 +596,7 @@ function boardStateOf(resource: PolledResource<RouteWatch>, preferredDirection: 
   return { status: "loading" };
 }
 
-// 낡은 판에서 숨기는 것은 차량 마커뿐이라, 운행 판단은 숨기기 전 응답의 차량으로 한다.
+// 응답이 만료되면 차량 마커만 숨긴다. 운행 여부는 응답에 포함된 차량 목록으로 판단한다.
 function boardScreenOf(state: BoardState): BoardScreen {
   switch (state.status) {
     case "loading":

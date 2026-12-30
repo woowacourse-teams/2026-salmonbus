@@ -32,7 +32,7 @@ interface AuthMock {
   nicknameError: string | null;
   mutationFails: boolean;
   loginResult: "success" | "cancelled" | "failed";
-  /** 앱 네이티브 로그인 API(SAL-318 제안 모양). false면 다른 없는 경로처럼 404다. */
+  /** false면 네이티브 로그인 API(SAL-318)가 배포되지 않은 환경처럼 404를 반환한다. */
   nativeApi: boolean;
   requests: { path: string; method: string; csrf: string | undefined }[];
 }

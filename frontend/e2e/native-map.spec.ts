@@ -13,7 +13,6 @@ const test = mapTest.extend<{ nativeReady: boolean; appCapabilities: readonly st
 });
 const favoriteNativeTest = mergeTests(test, favoritesTest);
 
-/** 앱이 받은 map 메시지를 영역 이름을 떼고 세션 값을 꺼낸 모양. 아래 검사는 이 모양으로 읽는다. */
 type MapCommandMessage = {
   [K in keyof NativeMapCommands]: NativeMapSession & { type: K; payload: NativeMapCommands[K] };
 }[keyof NativeMapCommands];
@@ -71,7 +70,6 @@ async function open(page: Page, id = routeId) {
   await expect(page.getByRole("button", { name: "현재 위치 보기", exact: true })).toBeEnabled();
   await page.clock.runFor(64);
 }
-// 앱 전용 투명 모드가 풀리면 지도 영역이 다시 배경색을 칠한다.
 async function expectWebMapBackground(page: Page) {
   await expect(page.getByRole("region", { name: "노선 지도", exact: true })).not.toHaveCSS(
     "background-color",

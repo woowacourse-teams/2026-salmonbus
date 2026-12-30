@@ -23,12 +23,12 @@ function hoppingBadgesOf(page: Page) {
     );
 }
 
-// page.clock은 타이머만 멈추고 Web Animations 진행은 멈추지 못해서, 끝나기는 실제 시간으로 기다린다.
+// page.clock을 멈춰도 Web Animations는 계속 진행되므로 실제 애니메이션이 끝날 때까지 기다린다.
 async function waitForHopToEnd(page: Page) {
   await expect.poll(() => hoppingBadgesOf(page)).toEqual([]);
 }
 
-// 전에 다른 노선만 본 기기라서, 이번 방문에 처음 보는 노선이 모두 NEW다. 출시 기간 규칙에 기대지 않는다.
+// 다른 노선만 조회한 기기로 설정해 출시 기간과 관계없이 처음 조회한 노선에 NEW가 표시되도록 한다.
 test.beforeEach(async ({ page, api }) => {
   api.data.routes.routes.push(...newRoutes);
   await page.addInitScript(() => {

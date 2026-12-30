@@ -6,7 +6,6 @@ test.use({ reducedMotion: "reduce" });
 const noInsets = { top: 0, bottom: 0 };
 const notchInsets = { top: 59, bottom: 34 };
 
-// 휴대폰 기본 너비는 두 safe area를, 큰 휴대폰은 노치 값만, 데스크톱은 safe area 없이만 본다.
 const screens = [
   { width: 390, height: 844, insets: notchInsets },
   { width: 390, height: 844, insets: noInsets },

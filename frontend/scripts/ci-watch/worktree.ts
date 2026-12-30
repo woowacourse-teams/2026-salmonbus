@@ -59,7 +59,6 @@ export function missingDefinitionsFor(agent: Agent, repoDir: string, sha: string
   });
 }
 
-// CI에서 실패한 프로젝트와 파일만 다시 돌린다.
 export function testScopeFor(failures: FailedTest[]) {
   return {
     projects: [...new Set(failures.map((test) => test.project))],
@@ -94,7 +93,7 @@ export default defineConfig({
 `;
 }
 
-// 스크립트가 넣은 파일 목록을 돌려준다. healer가 바꾼 것과 구분할 때 쓴다.
+// healer가 수정한 파일과 구분할 수 있도록 스크립트가 추가한 파일 목록을 반환한다.
 export function createHealerWorktree(options: {
   repoDir: string;
   sha: string;

@@ -413,7 +413,7 @@ describe("polledQueryOptions", () => {
     let requests = 0;
     const query: PolledQuery<string> = { ...QUERY, request: () => (requests++, Promise.resolve(success("응답"))) };
     const { client, close } = observed(query, true);
-    // QueryClientProvider가 마운트할 때 하는 일이다. 이때부터 QueryClient가 연결 상태를 듣는다.
+    // 실제 앱에서는 QueryClientProvider가 마운트될 때 QueryClient가 네트워크 연결 상태를 구독한다.
     client.mount();
     await settled();
     onlineManager.setOnline(false);

@@ -8,7 +8,6 @@ type AppAnswer =
   | { status: "cancelled" }
   | { status: "failed"; reason: string };
 
-/** 앱 WebView 흉내. auth.signIn을 받으면 answer를 같은 id로 돌려준다. */
 async function openInApp(page: Page, answer: AppAnswer) {
   await page.addInitScript((answer) => {
     window.__SALMONBUS_APP__ = { appVersion: "1.0.0", capabilities: ["auth.signIn"] };

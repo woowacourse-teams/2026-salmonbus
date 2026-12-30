@@ -6,8 +6,8 @@ import { isCancellation, type SignInRequest, type SignInResult } from './authMes
 import { settleWithin } from './settleWithin';
 
 const KAKAO_NATIVE_APP_KEY = process.env.EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY;
-// 카카오톡으로 넘어간 사용자가 직접 앱으로 돌아오면 카카오 SDK는 끝내 답하지 않는다.
-// 카카오 계정에 아이디와 비밀번호를 입력해 로그인할 시간은 남긴다.
+// 사용자가 카카오톡에서 로그인하지 않고 앱으로 돌아오면 카카오 SDK가 응답하지 않는다.
+// 대기 시간은 카카오 계정의 아이디와 비밀번호를 입력할 수 있을 만큼 길게 잡는다.
 const SIGN_IN_TIMEOUT_MS = 3 * 60 * 1000;
 
 interface Credential {
@@ -17,7 +17,7 @@ interface Credential {
 
 let kakaoInitialization: Promise<void> | null = null;
 
-/** 실패해도 reject하지 않고 결과로 돌려준다. 웹이 답을 못 받으면 로그인 버튼이 꺼진 채 남는다. */
+/** 웹이 응답을 받지 못하면 로그인 버튼이 비활성화된 채로 남는다. 실패해도 Promise를 거부하지 않고 결과를 반환한다. */
 export async function signInNatively({ id, provider, nonce }: SignInRequest): Promise<SignInResult> {
   try {
     const credential = await settleWithin(
@@ -50,7 +50,7 @@ async function appleCredentialFor(nonce: string): Promise<Credential | null> {
 // 카카오톡이 있으면 카카오톡 앱으로, 없거나 카카오톡 로그인이 안 되면 SDK가 카카오 계정 로그인으로 바꾼다.
 async function kakaoCredentialFor(nonce: string): Promise<Credential | null> {
   if (!KAKAO_NATIVE_APP_KEY) return null;
-  // 초기화는 이 빌드에 카카오 네이티브 모듈이 없을 때만 실패한다. 다시 시도해도 같으니 WebView 로그인으로 보낸다.
+  // 빌드에 카카오 네이티브 모듈이 빠지면 초기화를 재시도해도 실패하므로 WebView 로그인으로 전환한다.
   try {
     kakaoInitialization ??= initializeKakaoSDK(KAKAO_NATIVE_APP_KEY);
     await kakaoInitialization;

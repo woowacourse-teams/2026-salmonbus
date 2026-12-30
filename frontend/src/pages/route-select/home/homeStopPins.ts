@@ -18,9 +18,8 @@ export interface HomeStopScreen {
 }
 
 /**
- * 화면에 둘 정류장 핀과 옆으로 밀 거리를 고른다.
- * 축소한 화면에서는 먼저 놓인 핀과 가까운 정류장을 빼고,
- * 확대한 화면에서는 빼지 않고 겹치는 핀을 오른쪽이나 왼쪽으로 핀 하나(pinClearance)만큼 민다.
+ * 지도를 축소하면 기존 핀과 가까운 정류장은 표시하지 않는다.
+ * 확대하면 핀이 겹칠 때 좌우로 pinClearance만큼 옮길 공간이 있는지 확인한다.
  */
 export function homeStopPinsFor<Stop>(
   stops: readonly Stop[],

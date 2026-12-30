@@ -25,7 +25,7 @@ export interface PlaywrightReport {
   files: { tests: ReportTest[] }[];
 }
 
-// HTML 리포트는 테스트 결과를 index.html 안에 base64 zip으로 넣어 둔다.
+// Playwright는 테스트 결과를 ZIP으로 압축하고 Base64로 인코딩해 index.html에 저장한다.
 const embeddedZip = /data:application\/zip;base64,([A-Za-z0-9+/=]+)/;
 
 export function loadReport(reportDir: string): PlaywrightReport {

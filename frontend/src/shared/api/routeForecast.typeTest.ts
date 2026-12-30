@@ -10,8 +10,6 @@ import type {
   VehicleForecast,
 } from "./routeForecast.types";
 
-// 아래 함수들은 일부러 틀리게 쓴 코드이다. 타입이 제대로라면 각 줄에서 에러가 나고, @ts-expect-error가 그걸 삼킨다.
-// 누가 타입을 느슨하게 고쳐서 에러가 사라지면 @ts-expect-error가 거꾸로 에러를 내니, CI 타입 검사에서 바로 걸린다.
 
 function rejectsSeatCountOnUnknown(): SeatInfo {
   const smuggled = { kind: "UNKNOWN" as const, remaining: 3 };
@@ -98,12 +96,10 @@ function rejectsExplicitUndefinedRemaining(): SeatInfo {
   return seat;
 }
 
-// 아래 함수들은 정상 코드다.
 function usesBoardStaleAt(board: Board): string {
   return board.staleAt.slice(0, 10);
 }
 
-// kind로 분기하면 remaining이 number로 좁혀지는지 확인한다.
 function narrowsSeatByKind(seat: SeatInfo): number {
   if (seat.kind === "EXACT") {
     return seat.remaining;

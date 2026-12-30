@@ -116,7 +116,8 @@ export default function App() {
 
   function handleLoadEnd(event: { nativeEvent: { url: string } }) {
     SplashScreen.hide();
-    // 해시만 바뀌면 새 문서 없이 loadStart와 loadEnd만 온다. 로드가 끝난 뒤의 메시지는 지금 문서가 보낸 것이다.
+    // URL 해시만 바뀌면 문서를 새로 열지 않아도 loadStart와 loadEnd가 발생한다.
+    // loadEnd 이후에 받은 메시지는 화면에 열린 문서가 보낸 것으로 처리한다.
     documentLoad.current = noteDocumentStarted(documentLoad.current);
     if (!isInAppUrl(event.nativeEvent.url) || documentLoad.current.ready || documentLoad.current.failed) return;
     if (!notificationTaps.holding()) return;

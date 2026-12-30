@@ -57,7 +57,7 @@ export function HomeRouteNetwork({ map, maps, paths }: { map: NaverMap; maps: Na
         const origin = projection.fromCoordToOffset(pangyo);
         const x = origin.x - left;
         const y = origin.y - top;
-        // Firefox에서는 defs 안의 path가 빈 경계를 반환하므로 지도에 그리는 use의 경계를 읽는다.
+        // Firefox에서는 defs 안의 path 크기가 0으로 측정되므로 화면에 표시된 use 요소의 영역을 측정한다.
         const bounds = stroke.getBBox();
         const radius = Math.hypot(
           Math.max(Math.abs(bounds.x - x), Math.abs(bounds.x + bounds.width - x)),

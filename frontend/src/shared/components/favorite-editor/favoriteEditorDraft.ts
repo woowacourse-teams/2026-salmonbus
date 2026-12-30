@@ -10,7 +10,6 @@ function idsOf(items: { id: string }[]): string[] {
   return items.map((item) => item.id);
 }
 
-/** 저장된 순서와 달라진 것만 고른다. 그룹 순서가 먼저, 그다음 그룹 안 순서다. */
 export function orderChangesFrom(saved: FavoriteGroup[], draft: FavoriteGroup[]): FavoriteOrderChange[] {
   const changes: FavoriteOrderChange[] = [];
   if (JSON.stringify(idsOf(draft)) !== JSON.stringify(idsOf(saved))) changes.push({ groupId: null, ids: idsOf(draft) });

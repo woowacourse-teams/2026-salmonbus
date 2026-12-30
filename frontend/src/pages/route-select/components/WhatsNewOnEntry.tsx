@@ -76,7 +76,7 @@ export function WhatsNewOnEntry() {
       decide({ routes, firstSeenTimes, checkedAt });
     });
     return () => {
-      // 정리한 Effect의 늦은 응답으로는 띄우지 않는다. 개발 모드 StrictMode가 Effect를 두 번 돌려도 노출 이벤트는 한 번 간다.
+      // Effect 정리 후에 도착한 응답은 무시한다. 개발 모드에서 StrictMode가 Effect를 다시 실행해도 모달 노출 이벤트는 한 번만 전송한다.
       decided = true;
       window.clearTimeout(timer);
       gate.close();

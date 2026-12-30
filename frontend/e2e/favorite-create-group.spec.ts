@@ -33,7 +33,6 @@ test("320px 판정보드 모달에서 새 그룹을 만들고 기존 선택과 �
   await expect(dialog.getByRole("checkbox", { name: /🚌 통학/ })).toBeFocused();
   await expect(dialog.getByRole("checkbox", { name: /🚌 통학/ })).toHaveAccessibleName(/정류장 1개, 최대 2개/);
   await expect(dialog.getByRole("checkbox", { name: /즐겨찾기/ })).toBeChecked();
-  // 세 번째 그룹이라 더 만들 수 없다.
   await expect(dialog.getByRole("checkbox")).toHaveCount(3);
   await expect(dialog.getByRole("button", { name: "새 그룹 만들기", exact: true })).toHaveCount(0);
   expect(favorites.requests.find((request) => request.method === "POST")?.body).toEqual({ name: "🚌 통학" });

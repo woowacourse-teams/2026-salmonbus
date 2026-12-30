@@ -27,7 +27,6 @@ export async function expectDirection(page: Page, direction: Direction) {
   const other = direction === "UP" ? "DOWN" : "UP";
   await expect(directionButton(page, direction)).toHaveAttribute("aria-pressed", "true");
   await expect(directionButton(page, other)).toHaveAttribute("aria-pressed", "false");
-  // 펼침 상태를 가진 정류장 버튼만 선택하여 개수와 전체 순서를 함께 확인한다.
   await expect(
     page.getByRole("region", { name: "판정보드 정류장 목록", exact: true }).locator("button[aria-expanded]"),
   ).toHaveText(stopNames[direction].map((name) => new RegExp(`^${name}`)));

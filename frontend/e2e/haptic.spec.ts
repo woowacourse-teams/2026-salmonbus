@@ -16,7 +16,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 const HAPTIC_CAPABILITIES: AppCommandType[] = ["haptic.impact", "haptic.selection", "haptic.success", "haptic.error"];
 
-/** 진동 4종만 받는 가짜 앱 안에서 연다. 앱이 받은 메시지는 type만 모은다. */
+/** 진동 명령만 지원하는 앱을 모의하고, 수신한 메시지의 type만 기록한다. */
 async function openInApp(page: Page, path: string) {
   await page.addInitScript((capabilities) => {
     window.appMessageTypes = [];

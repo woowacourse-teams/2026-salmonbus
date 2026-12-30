@@ -109,7 +109,7 @@ for (const action of ["로그아웃", "회원탈퇴"] as const) {
   });
 }
 
-// 결과별 안내 문구는 withdrawalNoticeLabelOf.test.ts가 본다.
+// 회원 탈퇴 결과별 안내 문구는 withdrawalNoticeLabelOf.test.ts에서 검증한다.
 test("Apple 탈퇴 cancelled 후 회원을 유지하고 재시도할 수 있다", async ({ page, auth, browserName }) => {
   auth.member = { ...testMember, provider: "APPLE" };
   await page.goto("/mypage");

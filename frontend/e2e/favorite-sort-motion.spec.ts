@@ -1,7 +1,6 @@
 import { test, expect, storedFavorite } from "./fixtures/favorites";
 import { routeId } from "./fixtures/mock-data";
 
-// 방향과 모션 설정의 값이 모두 한 번씩 나오는 두 조합만 돌린다.
 for (const { direction, reducedMotion } of [
   { direction: "down", reducedMotion: "no-preference" },
   { direction: "up", reducedMotion: "reduce" },

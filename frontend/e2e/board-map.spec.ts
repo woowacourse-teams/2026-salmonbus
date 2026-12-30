@@ -63,7 +63,7 @@ async function height(locator: Locator) {
 async function expectSheetAndMapHeights(page: Page, sheetHeight: number, mapHeight: number) {
   await expect
     .poll(async () => {
-      // resize 이벤트와 애니메이션 뒤의 ResizeObserver 갱신이 반영될 프레임을 진행한다.
+      // resize 이벤트와 애니메이션이 끝난 뒤 ResizeObserver가 측정한 크기가 반영되도록 테스트 시계를 진행한다.
       await page.clock.runFor(32);
       const [actualSheetHeight, actualMapHeight] = await Promise.all([height(sheet(page)), height(map(page))]);
       return Math.max(Math.abs(actualSheetHeight - sheetHeight), Math.abs(actualMapHeight - mapHeight));
@@ -184,10 +184,7 @@ async function visibleStopSequences(page: Page) {
   return sequences.sort((left, right) => left - right);
 }
 
-/**
- * 표시할 수 있는 정류장 핀이 지도 화면 위치에 따라 붙고 떨어지는지 확인한다.
- * kept는 선택·포커스처럼 화면 밖에서도 남아야 하는 핀이다.
- */
+/** kept에는 선택되거나 키보드 포커스를 받아 화면 밖에서도 유지해야 하는 핀의 순번을 지정한다. */
 async function expectStopPinsFollowViewport(
   page: Page,
   naverMap: { stopPins: () => Promise<StopPins> },
@@ -814,7 +811,6 @@ test("지도 버스를 누르면 정류장을 펼치지 않고 현재 위치로 
     await expect(tracker).toHaveAttribute("aria-pressed", "true");
     expect(await list(page).evaluate((element) => element.scrollTop)).toBeCloseTo(scroll, 0);
     await expect(list(page).locator("button[aria-expanded='true']")).toHaveCount(0);
-    // 시트가 내려온 뒤에도 포커스가 목록으로 되돌아가지 않는다.
     await page.clock.runFor(16 * 24);
     await expect(bus).toBeFocused();
     expect(await list(page).evaluate((element) => element.scrollTop)).toBeCloseTo(scroll, 0);
@@ -1114,7 +1110,6 @@ test("최소·60%·전체 시트와 화면 크기 변경에도 지도가 영역�
   await expectMapToFillRegion(page);
   expect(await mapSetSizeCount(page)).toBe(originalSetSizeCount);
   expect(await naverMap.snapshot()).toEqual(originalView);
-  // 최소 높이에서도 방향 선택과 운행 정보는 쓸 수 있다.
   await expect(list(page)).toHaveCount(0);
   await expect(tab(page, "UP")).toBeVisible();
   const serviceInfo = sheet(page).getByRole("button", { name: "운행 정보", exact: true });
@@ -1238,7 +1233,6 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     expect(await stop.evaluate((element) => element.getBoundingClientRect().top)).toBeCloseTo(originalTop, 0);
     expect(await list(page).evaluate((element) => element.scrollTop)).toBeCloseTo(originalScroll, 0);
 
-    // 키보드로 접고 다시 펼쳐도 같은 버튼에 포커스가 남는다.
     await stop.press("Enter");
     await page.clock.runFor(400);
     await expect(stop).toHaveAttribute("aria-expanded", "false");
@@ -1396,7 +1390,7 @@ test("지도 SDK가 실패하거나 형상을 조회하지 못해도 정류장 �
       name: "지도 크기 변경 중 SDK 오류",
       trigger: () => page.setViewportSize({ width: 390, height: 900 }),
     },
-    // 지도 핀이 갱신을 따라 움직이는 연결을 잡는 E2E는 이 단계뿐이다.
+    // 차량 위치를 갱신하는 프레임에 SDK 오류를 발생시켜 지도 핀 이동 중의 오류 처리를 확인한다.
     { source: "frame", name: "차량 이동 중 SDK 오류", trigger: () => page.clock.runFor(32) },
   ] as const) {
     await test.step(name, async () => {

@@ -1,4 +1,3 @@
-// NAVER native 객체는 지도 adapter 안에서만 사용한다.
 export interface NaverCoordinate {
   lat(): number;
   lng(): number;

@@ -1,5 +1,4 @@
-// 웹 로그인이 WebView 안에서 끝나도록 제공자 로그인 화면을 앱 안에서 연다.
-// 앱이 네이티브 로그인을 못 할 때(BE API 없음, 카카오 키 없음) 웹이 이 화면들로 이동한다.
+// 네이티브 로그인을 지원하지 않으면 WebView에서 인증을 마칠 수 있도록 로그인 제공자의 페이지를 앱 안에서 연다.
 export const LOGIN_PROVIDER_ORIGINS = [
   'https://kauth.kakao.com',
   'https://accounts.kakao.com',

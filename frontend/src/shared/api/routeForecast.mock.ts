@@ -274,8 +274,8 @@ const route3330Stops = [
   { sequence: 85, stopId: "205000226", name: "도촌동9단지앞", direction: "DOWN", boardingAllowed: true },
 ] satisfies MockStop[];
 
-// 상·하행 첫 구간부터 차량이 보이도록 실제 정류장 위에 네 대씩 분산한 개발용 스냅샷이다.
-// 판정보드 예보와 실시간 위치가 서로 다른 차량을 가리키지 않도록 아래 배열을 함께 사용한다.
+// 첫 구간부터 차량이 보이도록 상행과 하행에 각각 네 대를 배치했다.
+// 판정 보드의 예보와 실시간 위치가 같은 차량을 가리키도록 두 응답을 이 배열에서 생성한다.
 const liveVehicleFixtures = [
   {
     vehicleId: "V-3330-UP-01",

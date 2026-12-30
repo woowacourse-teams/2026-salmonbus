@@ -1,4 +1,4 @@
-// 웹의 frontend/src/shared/native-auth/nativeAuth.types.ts와 같은 메시지를 주고받는다. 웹의 bridge.test.ts가 목록을 비교한다.
+// frontend/src/shared/bridge/bridge.test.ts에서 앱의 로그인 명령 목록을 검증한다.
 export const AUTH_CAPABILITIES = ['auth.signIn'] as const;
 export const SIGN_IN_RESULT = 'auth.signInResult';
 
@@ -10,7 +10,7 @@ export interface SignInRequest {
   nonce: string;
 }
 
-/** unavailable: 이 앱에서 그 제공자로 로그인할 수 없다(카카오 키 없음 등). 웹은 WebView 로그인으로 간다. */
+/** 카카오 키 누락 등으로 앱이 해당 로그인을 지원하지 않으면 unavailable을 반환한다. 웹은 WebView에서 로그인을 이어 간다. */
 export type SignInFailureReason = 'unavailable' | 'busy' | 'error';
 
 export type SignInResult =

@@ -12,7 +12,7 @@ export function apiWriteOptions<Kind>(onSuccess: () => void): UseMutationOptions
       const result = await operation();
       if (!result.ok) throw result.failure;
     },
-    // 다시 조회가 끝나기를 기다리지 않는다. 기다리면 쓰는 중 상태가 다시 조회까지 이어진다.
+    // 저장 후 재조회가 끝날 때까지 pending 상태가 이어지지 않도록 onSuccess의 반환값을 기다리지 않는다.
     onSuccess: () => {
       onSuccess();
     },
@@ -20,7 +20,7 @@ export function apiWriteOptions<Kind>(onSuccess: () => void): UseMutationOptions
   };
 }
 
-/** onSuccess는 컴포넌트가 사라진 뒤에 끝난 쓰기에도 부르고, run에 넘긴 onSettled는 부르지 않는다. */
+/** 요청이 끝나기 전에 컴포넌트가 언마운트되면 성공 시 onSuccess는 실행되지만 run에 전달한 onSettled는 실행되지 않는다. */
 export function useApiWrite<Kind>(onSuccess: () => void) {
   const mutation = useMutation(apiWriteOptions<Kind>(onSuccess));
   return {
