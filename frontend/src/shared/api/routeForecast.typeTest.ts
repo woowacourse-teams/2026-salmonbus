@@ -10,7 +10,6 @@ import type {
   VehicleForecast,
 } from "./routeForecast.types";
 
-
 function rejectsSeatCountOnUnknown(): SeatInfo {
   const smuggled = { kind: "UNKNOWN" as const, remaining: 3 };
   // @ts-expect-error 좌석 모름(UNKNOWN)인데 remaining 값을 채우면 막혀야 한다
