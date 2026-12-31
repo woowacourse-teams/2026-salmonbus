@@ -74,6 +74,7 @@ function useTimelineAnchorPositions(
   stops: StopView[],
 ): ReadonlyMap<number, number> {
   const [anchorPositions, setAnchorPositions] = useState(EMPTY_ANCHOR_POSITIONS);
+  const stopSequenceKey = stops.map((stop) => stop.sequence).join(",");
 
   useLayoutEffect(() => {
     let measurementFrame: number | null = null;
@@ -115,7 +116,7 @@ function useTimelineAnchorPositions(
       observer?.disconnect();
       window.removeEventListener("resize", scheduleMeasurement);
     };
-  }, [routeCanvasRef, stops]);
+  }, [routeCanvasRef, stopSequenceKey]);
 
   return anchorPositions;
 }

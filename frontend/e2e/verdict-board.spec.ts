@@ -4,6 +4,12 @@ import { test, expect } from "./fixtures/api";
 import { selectRoute } from "./utils/route-select";
 import { openBoard, targetRow, targetStop } from "./utils/verdict-board";
 
+declare global {
+  interface Window {
+    stopRowObservers: Set<ResizeObserver>;
+  }
+}
+
 test.use({
   viewport: { width: 390, height: 844 },
   reducedMotion: "reduce",
@@ -454,4 +460,54 @@ test("오프라인으로 앱을 켰어도 연결이 돌아오면 재시도 시�
   api.mode.watch = "success";
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(targetStop(page, "UP")).toBeVisible();
+});
+
+test("정류장이 그대로인 응답에는 위치 관찰을 새로 시작하지 않고, 정류장을 펼치면 버스 표시를 행에 맞춰 옮긴다", async ({
+  page,
+  api,
+}) => {
+  await page.addInitScript(() => {
+    window.stopRowObservers = new Set();
+    window.ResizeObserver = class extends window.ResizeObserver {
+      override observe(target: Element, options?: ResizeObserverOptions) {
+        super.observe(target, options);
+        if (target.matches("[data-stop-sequence]")) window.stopRowObservers.add(this);
+      }
+    };
+  });
+  const stopRowObserverCount = () => page.evaluate(() => window.stopRowObservers.size);
+  const marker = busMarkerAt(page, "상행 정류장 8");
+  const row = page
+    .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+    .locator("li[data-stop-sequence='8'] [data-timeline-sequence]");
+  // 버스 표시는 정류장 사이에 놓일 수 있어서, 행과 떨어진 거리가 펼친 뒤에도 같은지 본다.
+  const offsetFromRow = async () => (await marker.boundingBox())!.y - (await row.boundingBox())!.y;
+  await openBoard(page);
+  await settleMarkers(page);
+  await expect(marker).toBeVisible();
+  const before = await stopRowObserverCount();
+  expect(before).toBeGreaterThan(0);
+
+  for (const observedAt of ["2026-09-16T08:00:20+09:00", "2026-09-16T08:00:40+09:00"]) {
+    api.data.watch.observedAt = observedAt;
+    const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === apiPaths.watch);
+    await page.clock.fastForward(pollIntervalMs);
+    await (await refreshed).finished();
+    await settleMarkers(page);
+  }
+  expect(await stopRowObserverCount()).toBe(before);
+
+  const rowTop = async () => (await row.boundingBox())!.y;
+  const collapsedTop = await rowTop();
+  const collapsedOffset = await offsetFromRow();
+  await page
+    .getByRole("region", { name: "판정보드 정류장 목록", exact: true })
+    .getByRole("button", { name: /^상행 정류장 2/ })
+    .and(page.locator("button[aria-expanded]"))
+    .click();
+  await expect.poll(rowTop).toBeGreaterThan(collapsedTop);
+  await expect(async () => {
+    await settleMarkers(page);
+    expect(Math.abs((await offsetFromRow()) - collapsedOffset)).toBeLessThan(1);
+  }).toPass();
 });
