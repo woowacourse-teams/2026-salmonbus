@@ -5,7 +5,6 @@ type Point = { x: number; y: number };
 type ProjectionView = Pick<NaverMap, "getSize" | "getOptions" | "getProjection" | "getTilt">;
 type Projection = ReturnType<NaverMap["getProjection"]>;
 
-// 경로를 둘러싼 영역의 네 모서리, 중심, 네 변의 중점에 제어점을 둔다.
 const CONTROL_POSITIONS = [
   [0, 0],
   [1, 0],
@@ -116,7 +115,6 @@ function sharpTurnsOf(points: Float64Array) {
   return sharpTurns;
 }
 
-// 세 제어점의 세계 좌표와 화면 좌표로 2차원 변환을 구한다.
 function affineFromThreeControls(world: readonly Point[], screen: readonly Point[]) {
   const w0 = world[0]!;
   const w1 = world[1]!;

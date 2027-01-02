@@ -47,7 +47,8 @@ phases:
       - test "$CODEBUILD_BUILD_SUCCEEDING" = "1"
       - cd "${CODEBUILD_SRC_DIR}/frontend"
       - APP_VERSION="$(echo "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c1-7)"
-      # 업로드 순서 (SAL-100 결정2): assets → releases 사본 → index.html → CloudFront 무효화
+      # 새 index.html이 참조할 파일을 먼저 배포한다(SAL-100 결정 2).
+      # 버전별 HTML 사본을 저장하고 index.html을 교체한 뒤 CloudFront 캐시를 무효화한다.
       - aws s3 sync dist/assets "${S3_BASE}/assets" --exclude "*.map" --exclude "home-events.json" --cache-control "public, max-age=31536000, immutable"
       # 수집하지 않은 배포가 스케줄러가 올린 지도 데이터를 빈 파일로 덮어쓰지 않게 한다.
       - if [ "$HOME_MAP_COLLECTED" = "true" ]; then aws s3 cp dist/assets/home-events.json "${S3_BASE}/assets/home-events.json" --cache-control "public, max-age=300, must-revalidate" --content-type "application/json"; fi

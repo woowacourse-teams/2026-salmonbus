@@ -3,7 +3,6 @@ import type { NativeLoginProvider, NativeSignInFailureReason, NativeSignInResult
 
 const FAILURE_REASONS: readonly NativeSignInFailureReason[] = ["unavailable", "busy", "error"];
 
-/** 앱이 네이티브 로그인을 받을 수 있는지. 브라우저와 옛 앱은 false다. */
 export function isNativeSignInSupported(bridgeWindow?: BridgeWindow): boolean {
   return isSupportedInApp("auth.signIn", bridgeWindow);
 }
@@ -34,7 +33,6 @@ export function nativeSignInResultFrom(payload: object): NativeSignInResult | nu
   if (typeof id !== "string" || (provider !== "apple" && provider !== "kakao")) return null;
   if (status === "cancelled") return { id, provider, status };
   if (status === "failed") {
-    // 앱이 새 이유를 보내도 실패로 다룬다.
     const reason = FAILURE_REASONS.find((known) => known === value.reason) ?? "error";
     return { id, provider, status, reason };
   }

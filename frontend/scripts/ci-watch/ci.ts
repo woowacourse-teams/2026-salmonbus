@@ -81,7 +81,7 @@ export function fetchLatestDevPushRun(): CiRun | undefined {
 
 export type RunEnding = { kind: "quiet" } | { kind: "failure" } | { kind: "stopped"; title: string };
 
-// job 시간 제한에 걸린 실행도 conclusion은 cancelled로 와서, 새 푸시에 밀린 취소와는 job annotation으로 가른다.
+// 시간 초과와 새 푸시로 인한 취소는 모두 cancelled로 표시되므로 job의 annotation으로 구분한다.
 export function runEndingFor(conclusion: string, cancelMessages: string[]): RunEnding {
   if (conclusion === "success") return { kind: "quiet" };
   if (conclusion === "failure") return { kind: "failure" };

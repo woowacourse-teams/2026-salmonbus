@@ -18,7 +18,6 @@ export interface DirectionPath {
   coordinates: GeoCoordinate[];
 }
 
-// geometry API의 좌표와 방향별 경로를 지도 표시에 맞게 변환한 FE 모델이다.
 export interface RouteMapData {
   routeId: BoardRoute["id"];
   referenceVersionId: BoardRoute["referenceVersionId"];

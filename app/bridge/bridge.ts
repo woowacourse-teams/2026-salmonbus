@@ -1,4 +1,4 @@
-// 웹의 frontend/src/shared/bridge/bridge.ts와 같은 형식을 쓴다. 한쪽을 바꾸면 다른 쪽과 테스트도 같이 바꾼다.
+// 메시지 형식을 변경할 때는 frontend/src/shared/bridge/bridge.ts의 파서와 양쪽 테스트도 함께 확인한다.
 export const BRIDGE_EVENT = 'salmon:bridge';
 export const DOCUMENT_STARTED = 'app.documentStarted';
 const MESSAGE_TYPE = /^[a-z][a-zA-Z]{0,31}\.[a-z][a-zA-Z]{0,31}$/;
@@ -24,8 +24,8 @@ function scriptLiteralFrom(value: unknown): string {
 }
 
 /**
- * 웹 코드보다 먼저 실행해서 window.__SALMONBUS_APP__에 앱 정보를 넣고, 앱에 새 문서가 시작됐다고 알리는 스크립트.
- * 새 문서를 읽기 시작해도 응답이 올 때까지는 이전 문서가 살아서 메시지를 보낸다. 앱은 이 알림으로 두 문서의 메시지를 가른다.
+ * 새 문서의 응답을 기다리는 동안에도 이전 문서가 메시지를 보낼 수 있다.
+ * 앱이 두 문서의 메시지를 구분하도록 웹 코드 실행 전에 문서 시작을 알린다.
  */
 export function appBootstrapScriptFor(app: AppHost): string {
   const value = scriptLiteralFrom(JSON.stringify({ appVersion: app.appVersion, capabilities: app.capabilities }));
@@ -47,7 +47,6 @@ export function appBootstrapScriptFor(app: AppHost): string {
   `;
 }
 
-/** 웹이나 지도 모듈이 보낸 JSON 문자열에서 envelope 형식이 맞는 메시지만 꺼낸다. */
 export function bridgeMessageFrom(raw: string): BridgeMessage | null {
   if (raw.length > MAX_MESSAGE_LENGTH) return null;
   let value: unknown;
@@ -63,9 +62,8 @@ export function bridgeMessageFrom(raw: string): BridgeMessage | null {
 }
 
 /**
- * 메시지를 웹에 넘기는 injectJavaScript 스크립트. 웹은 salmon:bridge CustomEvent로 받는다.
- * targetOrigin을 주면 스크립트가 실행될 때 열려 있는 문서가 그 origin일 때만 넘긴다.
- * WebView는 로그인 제공자 화면도 여는데, 로그인 토큰 같은 값이 그 화면에 가면 안 된다.
+ * WebView에 로그인 제공자의 페이지가 열려 있을 수 있다.
+ * targetOrigin을 지정하면 토큰이 다른 사이트로 전달되지 않도록 스크립트 실행 시점에 문서의 origin을 확인한다.
  */
 export function bridgeEventScriptFor(message: BridgeMessage, targetOrigin?: string): string {
   const envelope = scriptLiteralFrom(JSON.stringify({ v: 1, type: message.type, payload: message.payload }));

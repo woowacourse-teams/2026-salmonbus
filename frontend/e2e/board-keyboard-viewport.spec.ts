@@ -58,7 +58,7 @@ test("검색 키보드가 닫히는 동안 503 시트를 화면 하단에 유지
   }
 
   await page.setViewportSize({ width: 390, height: 720 });
-  // 시계가 멈춰 있어도 실제 화면 크기를 읽는 resize 처리를 먼저 실행한다.
+  // 테스트 시계를 멈춘 상태에서도 화면 크기가 반영되도록 resize 처리를 먼저 실행한다.
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));
   await page.clock.runFor(32);
   await expectBottomSheet(720);

@@ -9,7 +9,7 @@ export interface Notice {
   message: string;
 }
 
-// Orca 카드 문구로도 쓴다. 판정에서 온 문구인 것이 보이게 E2E:로 시작한다.
+// Orca 카드에서 E2E 검사 결과를 구분할 수 있도록 제목 앞에 "E2E:"를 붙인다.
 export function titleFor(result: WatchResult) {
   const failures = `실패 ${result.failures.length}개`;
   switch (result.outcome) {
@@ -126,7 +126,7 @@ function orca(args: string[]) {
   return execFileSync("orca", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 });
 }
 
-// 카드 문구는 하나뿐이라 덮어쓴다. 바꾸기 전 문구를 돌려주고, Orca를 쓰지 않거나 Orca에 없는 워크트리면 null.
+// Orca 카드에는 문구 하나만 표시할 수 있어 교체 전 문구를 반환한다. 조회나 수정에 실패하면 null을 반환한다.
 export function markOrcaCard(worktreeDir: string, comment: string) {
   const selector = `path:${worktreeDir}`;
   try {

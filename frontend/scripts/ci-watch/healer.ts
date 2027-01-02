@@ -75,7 +75,6 @@ function isPortFree(port: number) {
   });
 }
 
-// 부를 수 있으면 null을 돌려준다.
 export async function whyHealerCannotRun(agent: Agent) {
   try {
     execFileSync(agent, agent === "codex" ? ["login", "status"] : ["--version"], {

@@ -24,7 +24,6 @@ export const test = base.extend<{ api: MockApi }>({
   serviceWorkers: "block",
   api: [
     async ({ page }, useApi) => {
-      // 페이지를 열기 전에 시계를 설치한다. 폴링 테스트만 명시적으로 시간을 진행시킨다.
       const start = new Date(observedAt).getTime();
       await page.clock.install({ time: start });
       await page.clock.pauseAt(start + 1_000);
@@ -100,8 +99,7 @@ export const test = base.extend<{ api: MockApi }>({
           return;
         }
 
-        // Date 헤더도 브라우저의 제어된 시간과 맞춰 서버 기준 시계가 어긋나지 않게 한다.
-        // 테스트가 page.clock을 직접 움직여서 시각은 fixture가 아니라 브라우저에 묻는다.
+        // 테스트가 page.clock으로 시간을 변경하므로 응답의 Date 헤더를 브라우저 시계에 맞춰 서버와 브라우저의 시각 차이를 방지한다.
         const now = await page
           .evaluate(() => Date.now())
           .catch((error: unknown) => {

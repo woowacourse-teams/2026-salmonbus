@@ -118,7 +118,6 @@ export function createLiveVehicleMotionStore(): LiveVehicleMotionController {
         const sample = previous === undefined ? null : motionSampleFor(previous, now);
 
         if (previous !== undefined && previous.signature === signature) {
-          // 좌석 갱신이나 같은 구간 응답은 이미 흐른 시간과 끝점을 유지한다.
           nextMotions.set(view.key, previous);
           return;
         }

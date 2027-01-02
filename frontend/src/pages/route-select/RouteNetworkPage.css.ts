@@ -1,5 +1,3 @@
-/* Hallmark · shape: app screen · screen: RouteNetworkPage · genre: modern-minimal · theme: 연어버스 · redesign: full · signature: 종점을 잇는 코랄 노선 표식 · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S3 R5 V4 · 종점 두 곳을 세로 노선 표식에 맞춰 일반 목록과 구분한다. */
 /* Hallmark · waive 26b · 노선도 재시도 버튼은 오류 상태에서만 표시된다 · RouteNetworkPage의 재시도 버튼은 loading 상태로 바뀌면 스켈레톤으로 교체된다. */
 import { globalStyle, style } from "@vanilla-extract/css";
 import { vars } from "@/shared/styles/tokens.css";

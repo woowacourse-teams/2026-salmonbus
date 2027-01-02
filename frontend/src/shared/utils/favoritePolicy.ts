@@ -49,7 +49,6 @@ export function isCreatedGroupPending(
   return createdGroupId !== null && !groups.some((group) => group.id === createdGroupId) && refreshing;
 }
 
-/** 고른 그룹이 목록에서 사라졌는지 본다. 새 그룹을 기다리는 동안은 사라진 것으로 보지 않는다. */
 export function isSelectionMissing(groups: FavoriteGroup[], ids: string[], createdGroupPending: boolean): boolean {
   return !createdGroupPending && ids.some((id) => !groups.some((group) => group.id === id));
 }

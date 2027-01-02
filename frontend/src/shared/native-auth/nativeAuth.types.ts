@@ -5,7 +5,7 @@ export interface AuthCommands {
   "auth.signIn": { id: string; provider: NativeLoginProvider; nonce: string };
 }
 
-/** unavailable: 이 앱에서 그 제공자로 로그인할 수 없다(카카오 키 없음 등). 웹은 WebView 로그인으로 간다. */
+/** 카카오 키 누락 등으로 앱이 해당 로그인을 지원하지 않으면 unavailable을 반환한다. 웹은 WebView에서 로그인을 이어 간다. */
 export type NativeSignInFailureReason = "unavailable" | "busy" | "error";
 
 /** id는 auth.signIn의 id다. authorizationCode는 Apple만 준다. */

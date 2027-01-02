@@ -3,7 +3,7 @@ import type { ApiFailure, ApiResult } from "./client";
 const FALLBACK_DELAY_MS = 60_000;
 const MIN_DELAY_MS = 5_000;
 
-/** final이 켜진 stop 뒤로는 화면 복귀나 연결 복구에도 다시 조회하지 않는다. */
+/** final이 true인 stop을 반환하면 화면에 복귀하거나 네트워크가 다시 연결돼도 조회를 재개하지 않는다. */
 export type PollDecision = { kind: "again"; delayMs: number } | { kind: "stop"; final?: boolean };
 
 export function nextPollFrom(result: ApiResult<unknown>): PollDecision {

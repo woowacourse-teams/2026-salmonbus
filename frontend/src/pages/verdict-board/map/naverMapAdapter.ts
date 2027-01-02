@@ -478,7 +478,6 @@ export function createNaverRouteMap(
     if (destroyed) return;
     const showBothDirections = map.getZoom() >= DETAIL_ZOOM;
     const viewport = map.getSize();
-    // 축소 화면에서는 겹치는 두 방향 화살표 대신 현재 선택한 방향만 표시한다.
     const nextArrows = paths
       .filter((path) => showBothDirections || path.direction === activeDirection)
       .flatMap((path) => {

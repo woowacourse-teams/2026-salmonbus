@@ -24,8 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // pnpm 11은 verifyDepsBeforeRun 기본값(install)으로 script 실행 전에 의존성 상태를 검사하고,
-    // node_modules를 공유한 워크트리에서는 install을 시도하다 실패합니다. 그래서 webpack-cli를 직접 부릅니다.
+    // pnpm 11의 verifyDepsBeforeRun 기본값은 install이다. node_modules를 공유하는 워크트리에서는
+    // 스크립트 실행 전 의존성 설치가 실패할 수 있어 webpack-cli를 직접 실행한다.
     command: `node node_modules/webpack-cli/bin/cli.js --config webpack/webpack.prod.cjs && node e2e/static-server.ts --port ${port}`,
     env: { IGNORE_ENV_FILES: "true", WEBPACK_AMPLITUDE_API_KEY: "" },
     url: baseURL,

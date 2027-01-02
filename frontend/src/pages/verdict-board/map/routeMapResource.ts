@@ -36,7 +36,6 @@ export function geometryFailureDecisionFor(result: ApiError, hasReadyMap: boolea
     : { kind: "stop" };
 }
 
-/** 조회가 실패해도 같은 판본에서 이전에 검증된 지도 데이터는 계속 사용한다. */
 export function failedMapDataFrom(previous: LoadedMapData | null, identity: string, retrying: boolean): LoadedMapData {
   return previous?.identity === identity && (previous.resource.status === "withheld" || previous.resource.data !== null)
     ? { identity, revision: previous.revision, resource: previous.resource, retrying }

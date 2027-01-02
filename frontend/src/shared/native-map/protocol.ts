@@ -118,7 +118,7 @@ export interface NativeMapEvents {
   };
   error: { message: string };
 }
-/** 지도 메시지마다 payload에 함께 싣는 값. 앱은 지금 지도 세션의 revision이 늘어난 메시지만 적용한다. */
+/** 앱은 활성 지도 세션에서 마지막으로 처리한 메시지보다 revision이 큰 메시지만 적용한다. */
 export interface NativeMapSession {
   sessionId: string;
   revision: number;

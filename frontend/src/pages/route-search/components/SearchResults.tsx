@@ -25,13 +25,13 @@ interface SearchResultsProps {
 }
 
 export function SearchResults({ view, onSelect, onRetry, newBadgeHopKey }: SearchResultsProps) {
-  // 목록이 결과 없음으로 바뀌었다 돌아와도 이미 뛴 입력을 기억하도록, 늘 마운트된 이 컴포넌트가 뛰기를 맡는다.
+  // 검색 결과가 사라졌다가 다시 나타나도 같은 입력에 NEW 배지 애니메이션이 반복되지 않도록 실행 기록을 이 컴포넌트에 보관한다.
   const sectionRef = useRef<HTMLElement>(null);
   useNewBadgeHop(sectionRef, newBadgeHopKey);
 
   return (
     <>
-      {/* 화면 낭독기는 이 문구로 결과 변화를 듣는다. 보이는 문구는 두 번 읽히지 않게 aria-hidden */}
+      {/* 화면 낭독기가 검색 결과를 두 번 읽지 않도록 화면에 표시하는 문구에는 aria-hidden을 지정한다. */}
       <p className={styles.status} role="status">
         {searchStatusLabelOf(view)}
       </p>

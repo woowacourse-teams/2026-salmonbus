@@ -421,7 +421,7 @@ public final class NativeRouteMapHostView: ExpoView, NMFMapViewLoadDelegate,
     guard mount.camera.valid else { fail("지도 좌표를 확인하지 못했어요"); return }
     homeMounted = true
     reportsRotation = mount.reportRotation == true
-    // 지도 크기가 결정된 뒤 홈 카메라를 적용해야 프레임 변경으로 중심이 밀리지 않습니다.
+    // 화면 크기가 바뀔 때 지도 중심이 어긋나지 않도록 지도 크기가 확정된 뒤 홈 화면의 카메라 위치를 설정한다.
     pendingHomeCamera = MapHomeCameraCommand(command: "position", camera: mount.camera, coordinate: nil,
                                              visible: nil, southwest: nil, northeast: nil, animated: nil)
     mapContainer.isHidden = false
@@ -1050,7 +1050,7 @@ public final class NativeRouteMapHostView: ExpoView, NMFMapViewLoadDelegate,
 
   private func emit(_ type: String, _ payload: [String: Any]) {
     guard let sessionId else { return }
-    // sessionId와 revision은 세션 값 자리라서 이벤트 payload 필드 이름으로 쓰지 않는다.
+    // 앱이 이벤트 payload에 sessionId와 revision을 추가하므로 두 이름은 세션 정보용으로 비워 둔다.
     var body = payload
     body["sessionId"] = sessionId
     body["revision"] = max(0, lastRevision)

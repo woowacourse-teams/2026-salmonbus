@@ -267,7 +267,6 @@ export function routeArrowsFor(
     }
     nextOffset -= length;
   }
-  // 짧은 경로에도 방향 표시를 하나 남긴다.
   if (arrows.length === 0 && totalLength > 0 && totalLength < spacing) {
     let remaining = totalLength / 2;
     for (const { from, to, start, dx, dy, length } of segments) {

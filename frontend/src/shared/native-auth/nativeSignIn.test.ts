@@ -13,7 +13,6 @@ function notFound() {
   return response(404, { code: "ENDPOINT_NOT_FOUND", message: "요청한 경로를 찾을 수 없습니다.", requestId: "r" });
 }
 
-/** 앱 WebView 흉내. 앱은 auth.signIn을 받으면 answer가 만든 결과를 같은 id로 돌려준다. */
 function inApp(answer: (provider: string) => object, capabilities: string[] = ["auth.signIn"]) {
   const postMessage = jest.fn((message: string) => {
     const { payload } = JSON.parse(message) as { payload: { id: string; provider: string } };

@@ -20,8 +20,8 @@ export function trackAsMember<E extends keyof EventMap>(memberId: string, event:
   track(event, properties);
 }
 
-// SDK는 이벤트를 다음 틱에 큐로 옮겨서, 곧바로 다른 사이트로 떠나면 이벤트가 큐에 닿기 전에 사라진다.
-// 큐를 바로 비우고, 응답을 기다리지 않는 beacon으로 보내서 화면 이동을 늦추지 않는다.
+// SDK가 다음 틱에 이벤트를 큐에 추가하기 전에 페이지를 떠나면 이벤트가 유실될 수 있다.
+// 페이지 이동을 지연시키지 않도록 beacon으로 전환하고 즉시 flush를 호출한다.
 export async function trackBeforeLeaving<E extends keyof EventMap>(event: E, properties: EventMap[E]) {
   if (!isAnalyticsEnabled()) return;
   const ticket = createSendTicket();
@@ -40,7 +40,7 @@ export async function trackBeforeLeaving<E extends keyof EventMap>(event: E, pro
     restoreTransport();
     return;
   }
-  // 한도가 지나 돌아가도 보내기가 끝나기 전에 되돌리면, 앞선 flush가 진행 중일 때 이 이벤트가 fetch로 나가 화면을 떠날 때 끊긴다.
+  // 대기 시간이 지나도 전송이 끝난 뒤에만 fetch로 복원한다. 먼저 복원하면 이전 flush가 끝난 뒤 이 이벤트가 fetch로 전송돼 페이지 이동 중에 끊길 수 있다.
   const sendFinished = sent.then(restoreTransport, restoreTransport);
   await Promise.race([sendFinished, timeout]);
 }

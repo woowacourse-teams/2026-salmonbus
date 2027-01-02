@@ -37,7 +37,7 @@ export function editionsFrom(files: readonly EditionFile[]): Editions {
   return [newest, ...older];
 }
 
-// 시행일이 오늘이거나 지난 판 가운데 가장 새 판이 지금 판이다. 시행 전인 첫 판은 시행일까지 미리 보여 준다.
+// 시행일이 오늘이거나 이미 지난 버전 중 가장 최근 버전을 표시한다. 첫 시행일 전에는 첫 버전을 미리 보여 준다.
 export function editionViewFor(editions: Editions, requestedDate: string | undefined, now: number): EditionView {
   const today = kstDayOf(now);
   const current = editions.find((edition) => edition.effectiveDate <= today) ?? editions.at(-1) ?? editions[0];

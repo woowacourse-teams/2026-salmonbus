@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { hoppingBadgeIndexFor } from "../new-route/newBadgeHopPolicy";
 
-// 입력이 멈췄다고 보는 시간. route_search_unmatched가 기다리는 1초와 같은 값에서 시작한다.
+// 검색 입력이 끝났다고 판단하는 대기 시간의 초깃값을 route_search_unmatched와 같은 1초로 정했다.
 const HOP_DELAY_MS = 1000;
 
 const NEW_BADGE_SELECTOR = "[data-new-badge]";

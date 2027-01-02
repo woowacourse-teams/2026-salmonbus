@@ -34,13 +34,11 @@ function connectedAppFrom(bridgeWindow: BridgeWindow): ConnectedApp | null {
   };
 }
 
-/** 앱 WebView 안이면 앱 정보를, 브라우저면 null을 돌려준다. */
 export function appHostFrom(bridgeWindow: BridgeWindow = window): AppHost | null {
   const app = connectedAppFrom(bridgeWindow);
   return app === null ? null : { appVersion: app.appVersion, capabilities: app.capabilities };
 }
 
-/** 기능을 보여 줄지는 이 함수로 정한다. */
 export function isSupportedInApp(type: AppCommandType, bridgeWindow: BridgeWindow = window): boolean {
   return appHostFrom(bridgeWindow)?.capabilities.includes(type) ?? false;
 }

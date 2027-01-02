@@ -486,7 +486,7 @@ test("그룹과 즐겨찾기 순서를 키보드로 편집하고 전체 ID 목�
   await expect(page.getByText("등록된 즐겨찾기가 없어요", { exact: true })).toBeVisible();
 });
 
-// 상태별 문구는 favoriteStatusLabelOf.test.ts가 본다. 링크로 남는 상태와 재시도가 있는 상태만 화면에서 확인한다.
+// 상태별 문구는 favoriteStatusLabelOf.test.ts에서 검증한다. 여기서는 즐겨찾기 링크와 재시도 버튼이 표시되는 조건을 확인한다.
 
 for (const [status, label] of [
   ["NO_VEHICLE", "도착 예정 차량이 없어요"],
@@ -751,7 +751,7 @@ test("다른 탭에서 계정을 바꿨다가 되돌려도 다른 계정의 즐�
   const cards = page.getByRole("tabpanel");
   await expect(cards.getByText(mine!.name, { exact: true })).toBeVisible();
 
-  // 쿠키의 계정은 바뀌었는데 화면이 아직 이전 계정으로 아는 동안 즐겨찾기 응답이 먼저 온다.
+  // 쿠키의 계정은 바뀌었지만 화면에 이전 계정이 표시된 상태에서 즐겨찾기 응답이 도착하는 상황을 재현한다.
   let releaseSession!: () => void;
   sessionHeld = new Promise((resolve) => (releaseSession = resolve));
   auth.member = { ...me, id: "00000000-0000-4000-8000-000000000002" };

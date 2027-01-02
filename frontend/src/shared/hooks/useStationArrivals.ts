@@ -10,7 +10,7 @@ export function useStationArrivals(selection: StationArrivalQuery | null): Polle
   return resource.status === "idle" ? PENDING_RESOURCE : resource;
 }
 
-/** 요청에 쓰는 필드만 남긴다. 호출부가 다른 필드를 함께 넘겨도 같은 조회로 본다. */
+/** 호출부에서 추가로 전달한 속성이 캐시 키에 포함되지 않도록 요청에 필요한 필드만 추린다. */
 function arrivalQueryOf(selection: StationArrivalQuery): StationArrivalQuery {
   if (!("routeId" in selection)) return { stationId: selection.stationId };
   const { stationId, routeId, referenceVersionId, stopSequence, direction } = selection;

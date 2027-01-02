@@ -17,7 +17,7 @@ export const searchEntry = style({
   selectors: {
     "&:active": { scale: `${PRESSED_SCALE}` },
   },
-  // 전환은 도착하는 상태의 값을 쓴다. 누를 때는 :active 쪽, 뗄 때는 기본 쪽 곡선이 돈다.
+  // CSS 전환은 변경 후 상태의 설정을 따른다. 누를 때는 :active의 타이밍 함수가, 뗄 때는 기본 상태의 타이밍 함수가 적용된다.
   "@media": {
     "(prefers-reduced-motion: no-preference)": {
       transition: PRESS_OUT,

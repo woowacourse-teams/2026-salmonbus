@@ -12,10 +12,7 @@ function salmonActionQuery(selection: StationArrivalSelection): PolledQuery<Salm
   };
 }
 
-/**
- * 선택한 정류장의 연어행동 안내를 주기적으로 조회한다.
- * 이번 방문에 DISABLED를 받으면 정류장을 바꿔도 안내를 다시 요청하지 않는다.
- */
+/** 판정 보드에서 DISABLED 응답을 받으면 보드를 나갈 때까지 정류장을 바꿔도 연어행동 안내를 다시 요청하지 않는다. */
 export function useActionGuidance(selection: StationArrivalSelection | null): ActionGuidanceView {
   const [disabled, setDisabled] = useState(false);
   const { resource, freshSuccess } = usePolledSubscription(

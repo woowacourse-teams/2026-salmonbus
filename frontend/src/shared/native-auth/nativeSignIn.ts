@@ -15,9 +15,8 @@ const NATIVE_PROVIDERS = { KAKAO: "kakao", APPLE: "apple" } as const satisfies R
 >;
 
 /**
- * 앱 SDK로 로그인한다. 앱이 auth.signIn을 모르거나, 서버에 네이티브 로그인 API가 없거나(nonce 404),
- * 앱이 그 제공자로 로그인할 수 없다고 답하면 unsupported다.
- * 서버 API가 있는지는 설정값 대신 nonce 응답으로 본다. dev와 운영에 API가 배포되는 대로 따로 켜진다.
+ * 개발과 운영 환경의 배포 시점이 달라 nonce 요청의 404 응답으로 API 지원 여부를 구분한다.
+ * API가 없거나 앱이 auth.signIn 또는 해당 로그인 제공자를 지원하지 않으면 unsupported를 반환한다.
  */
 export async function signInInApp(provider: LoginProvider, bridgeWindow?: BridgeWindow): Promise<InAppSignInOutcome> {
   if (!isNativeSignInSupported(bridgeWindow)) return "unsupported";
@@ -37,9 +36,8 @@ export async function signInInApp(provider: LoginProvider, bridgeWindow?: Bridge
 }
 
 /**
- * Apple 회원 탈퇴. 앱 바텀시트로 다시 인증해서 받은 인가 코드를 서버에 보낸다.
- * 탈퇴 API가 있는지 미리 알 방법이 없어서, 같은 SAL-318로 배포되는 nonce API가 있는지로 본다.
- * 인증을 먼저 하고 API가 없다는 것을 알면 사용자가 웹 화면에서 한 번 더 인증해야 한다.
+ * Apple 탈퇴 API와 함께 배포되는 nonce API로 앱 내 탈퇴 지원 여부를 먼저 확인한다(SAL-318).
+ * 앱에서 재인증을 마친 사용자가 웹에서 다시 인증하는 일을 막기 위해서다.
  */
 export async function withdrawAppleInApp(bridgeWindow?: BridgeWindow): Promise<InAppWithdrawalOutcome> {
   if (!isNativeSignInSupported(bridgeWindow)) return "unsupported";

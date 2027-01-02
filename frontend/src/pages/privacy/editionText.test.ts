@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import { editionsFrom } from "./editionPolicy";
 
-// 레스의 게시 전 검사(check_policy.py)와 같은 정규식이다. 파일 쓰기 훅이 줄표와 가운뎃점을 막아서 코드 번호로 만든다.
+// 게시 전 검사(check_policy.py)와 같은 정규식으로 검사한다. 저장 훅이 차단하는 문자는 유니코드 값으로 지정한다.
 const CONFIRM_MARKER = /\[\s*확인\s*필요[^\]\n]*\]?/g;
 const FORBIDDEN_TEXTS: readonly { kind: string; pattern: RegExp }[] = [
   { kind: "자리표시자 <...>", pattern: /<(?!\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>)(?!https?:\/\/|mailto:)[^<>\n]+>/g },

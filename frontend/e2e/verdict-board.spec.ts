@@ -180,7 +180,6 @@ test("화면을 켜 둔 채 연결이 돌아오면 다음 폴링을 기다리지
   await pollFailed;
   await page.clock.runFor(1_000);
 
-  // 갱신이 실패해도 펼친 목록과 마지막 예측은 그대로 남는다.
   await expect(stop).toHaveAttribute("aria-expanded", "true");
   await expect(arrivals).toHaveText([/3정류장 전\s*도착 시 5석 예상해요/, /7정류장 전\s*도착 시 2석 예상해요/]);
   await expect(page.getByRole("heading", { name: "3330", exact: true })).toBeVisible();
@@ -239,7 +238,7 @@ test("화면이 숨은 동안에는 연결이 돌아와도 요청하지 않고 �
   expect(issuedRequests).toHaveLength(1);
 });
 
-// Playwright는 탭 숨김을 직접 지원하지 않아서, 훅이 읽는 값을 덮어쓰고 이벤트를 보낸다.
+// Playwright에서 탭을 직접 숨길 수 없어 문서의 표시 상태를 변경하고 이벤트를 발생시킨다.
 async function setVisibility(page: Page, visibility: DocumentVisibilityState) {
   await page.evaluate((state) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
@@ -280,8 +279,8 @@ test("판의 만료 시각이 지나면 차량 마커와 좌석 예측을 숨기
   ]);
   await expect(sheetNotice).toHaveCount(0);
 
-  // 갱신이 계속 실패해서 마지막으로 받은 응답의 staleAt을 넘긴다.
-  // 다음 폴링 타이머는 실패한 /watch 처리가 끝난 뒤에 걸린다. 그 전에 복구 시계를 밀면 그 타이머를 당기지 못한다.
+  // 연속으로 갱신에 실패해 마지막 응답의 staleAt이 지난 상황을 재현한다.
+  // 다음 폴링 타이머는 /watch 실패 처리 후에 등록되므로 그때까지 기다렸다가 테스트 시계를 앞당긴다.
   const watchFailed = page.waitForEvent(
     "requestfailed",
     (request) => new URL(request.url()).pathname === apiPaths.watch,

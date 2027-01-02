@@ -5,7 +5,7 @@ import { useFavorites } from "./useFavorites";
 import { favoriteErrorOf, type FavoriteOperation } from "@/shared/utils/favoritePolicy";
 
 interface FavoriteActionOptions {
-  /** 켜면 응답에 맞춰 결과 진동을 울린다. 켤지는 화면이 정하고, 언제 울릴지는 결과를 아는 run이 정한다. */
+  /** 화면에서 결과 진동을 활성화하면 run이 서버 응답에 따라 성공 또는 실패 진동을 울린다. */
   resultHaptic?: boolean;
   kind: FavoriteOperation;
 }

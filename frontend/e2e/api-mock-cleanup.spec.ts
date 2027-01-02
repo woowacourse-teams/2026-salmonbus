@@ -25,7 +25,7 @@ test("mock 해제 뒤의 API 요청은 실제 서버로 전달하지 않고 차�
   expect(mocked).toEqual({ mocked: true });
 
   await router.dispose();
-  // dispose가 네트워크를 끊으므로 다시 연결해 남은 context route만으로 차단되는지 본다.
+  // dispose가 네트워크를 차단하므로 다시 연결한 뒤 남은 context route만으로 요청을 차단할 수 있는지 확인한다.
   await page.context().setOffline(false);
   const blocked = await page.evaluate(async (path) => {
     try {

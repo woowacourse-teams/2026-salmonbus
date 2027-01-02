@@ -42,7 +42,7 @@ const usage = `사용법
   pnpm ci:watch --run <run id> [--agent claude|codex] [--healer-from <frontend 폴더>]
   node scripts/ci-watch/main.ts --sha <커밋> --branch <원격 브랜치>   (pre-push hook이 부른다)`;
 
-// PR이 없거나 paths 필터에 걸려 실행이 생기지 않으면 이 시간 뒤 조용히 끝낸다.
+// PR이 없거나 paths 필터로 CI가 실행되지 않으면 제한 시간이 지난 뒤 알림 없이 감시를 종료한다.
 const runAppearMs = 10 * 60_000;
 const runFinishMs = 90 * 60_000;
 
